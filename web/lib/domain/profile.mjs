@@ -79,9 +79,10 @@ export function validateBasicProfile(input, { currentYear = new Date().getFullYe
   };
 }
 
-export function validateInterestsProfile(input, { allowedInterests } = {}) {
+export function validateInterestsProfile(input, { allowedInterests = null } = {}) {
   const src = input && typeof input === "object" ? input : {};
-  const interests = allowedInterests
+  const hasAllowedInterests = Array.isArray(allowedInterests) && allowedInterests.length > 0;
+  const interests = hasAllowedInterests
     ? allowed(src.interests, allowedInterests)
     : freeList(src.interests, 20, 40);
   const goals = freeList(src.goals, 8, 60);
@@ -149,7 +150,7 @@ export function validatePreferencesProfile(input) {
   };
 }
 
-export function normalizeProfileInput(input, { allowedInterests = [], currentYear = new Date().getFullYear() } = {}) {
+export function normalizeProfileInput(input, { allowedInterests = null, currentYear = new Date().getFullYear() } = {}) {
   if (!input || typeof input !== "object") return err("INVALID_PROFILE", "Data profil tidak terbaca");
 
   const basic = validateBasicProfile(input, { currentYear });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import * as cheerio from "cheerio";
 import crypto from "crypto";
 import { generateJson } from "./gemini.js";
+import { bareHost, todayInJakarta } from "./opportunity-utils.js";
 
 // Harus sama dengan isi tabel `domains` di supabase/001_init.sql
 export const DOMAINS = [
@@ -92,18 +93,45 @@ const OFFICIAL_RE =
 // Tombol "bagikan" bukan link resmi
 const SHARE_RE = /sharer|share\?|intent\/tweet|whatsapp\.com\/send|wa\.me\/\?|pinterest\.com\/pin|t\.me\/share|mailto:/i;
 
-/** Ambil teks utama halaman + link kandidat pendaftaran/resmi + hash untuk dedup. */
 export function cleanHtml(html, baseUrl) {
   const $ = cheerio.load(html);
   const meta = (p) => ($(`meta[property="${p}"]`).attr("content") || $(`meta[name="${p}"]`).attr("content") || "").trim();
   const ogTitle = meta("og:title");
   const desc = meta("og:description") || meta("description");
 
-  $("script,style,nav,footer,header,aside,form,iframe,noscript,svg,button").remove();
-  $(".modal,[role=dialog],[class*=popup],[class*=cookie],[class*=share],[class*=related],[class*=comment],[class*=sidebar],[class*=widget]").remove();
-  $("p,br,li,h1,h2,h3,h4,h5,h6,div,tr,td,th").append(" "); // cegah kata menempel antar-blok
+  $("script,style,nav,footer,iframe,noscript,svg").remove();
+  $(".modal,[role=dialog],[class*=popup],[class*=cookie],[class*=share],[class*=related],[class*=comment]").remove();
 
-  // Pilih blok konten utama secara generik: teks terbanyak, bukan kumpulan link
+  const baseHost = bareHost(baseUrl);
+  const seen = new Set();
+  const scored = [];
+  $("a[href]").each((_, a) => {
+    let href;
+    try {
+      href = new URL($(a).attr("href"), baseUrl).href;
+    } catch {
+      return;
+    }
+    if (!/^https?:/.test(href) || seen.has(href)) return;
+    seen.add(href);
+    const anchor = $(a).text().replace(/\s+/g, " ").trim().slice(0, 80);
+    const host = bareHost(href);
+    const s = `${anchor} ${href}`;
+    let score = 0;
+    if (REGISTER_RE.test(s)) score += 3;
+    if (OFFICIAL_RE.test(host)) score += 2;
+    if (/guide ?book|juknis|panduan|booklet|timeline/i.test(s)) score += 2;
+    if (host !== baseHost && !SHARE_RE.test(href)) score += 1;
+    if (score > 0) scored.push({ score, line: `${anchor || "(tanpa teks)"} -> ${href}` });
+  });
+  const links = scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 25)
+    .map((x) => x.line);
+
+  $("header,aside,form,button,[class*=sidebar],[class*=widget]").remove();
+  $("p,br,li,h1,h2,h3,h4,h5,h6,div,tr,td,th").append(" ");
+
   const norm = (s) => s.replace(/\s+/g, " ").trim();
   let best = null;
   let bestScore = 0;
@@ -113,7 +141,7 @@ export function cleanHtml(html, baseUrl) {
     const t = norm($(el).text());
     if (t.length < 300) return;
     const linkText = norm($(el).find("a").text()).length;
-    const density = linkText / t.length; // halaman listing: hampir semua teks adalah link
+    const density = linkText / t.length;
     const score = t.length * (1 - density) ** 2;
     if (score > bestScore) {
       bestScore = score;
@@ -128,45 +156,16 @@ export function cleanHtml(html, baseUrl) {
     `${ogTitle && ogTitle !== title ? ogTitle + ". " : ""}${desc ? desc + ". " : ""}${main.text()}`,
   ).slice(0, 12000);
 
-  // Link kandidat: link pendaftaran + link resmi (sosmed, linktree, guidebook, domain lain)
-  const baseHost = new URL(baseUrl).host.replace(/^www\./, "");
-  const seen = new Set();
-  const scored = [];
-  $("a[href]").each((_, a) => {
-    let href;
-    try {
-      href = new URL($(a).attr("href"), baseUrl).href;
-    } catch {
-      return;
-    }
-    if (!/^https?:/.test(href) || seen.has(href)) return;
-    seen.add(href);
-    const anchor = $(a).text().replace(/\s+/g, " ").trim().slice(0, 80);
-    const host = new URL(href).host.replace(/^www\./, "");
-    const s = `${anchor} ${href}`;
-    let score = 0;
-    if (REGISTER_RE.test(s)) score += 3;
-    if (OFFICIAL_RE.test(host)) score += 2;
-    if (/guide ?book|juknis|panduan|booklet|timeline/i.test(s)) score += 2;
-    if (host !== baseHost && !SHARE_RE.test(href)) score += 1;
-    if (score > 0) scored.push({ score, line: `${anchor || "(tanpa teks)"} -> ${href}` });
-  });
-  const links = scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 25)
-    .map((x) => x.line);
-
-  const hash = crypto.createHash("sha256").update(text).digest("hex");
+  const hash = crypto.createHash("sha256").update(`${text}\n${links.join("\n")}`).digest("hex");
   return { title, text, links, hash };
 }
 
-/** Kirim teks halaman ke Gemini dan kembalikan objek peluang tervalidasi, atau null. */
 export async function extractOpportunity({ url, text, links }) {
   const o = await generateJson({
     schema: OpportunitySchema,
     systemInstruction: SYSTEM,
     contents:
-      `Tanggal hari ini: ${new Date().toISOString().slice(0, 10)}\n` +
+      `Tanggal hari ini: ${todayInJakarta()}\n` +
       `URL halaman: ${url}\n` +
       `Link kandidat (pendaftaran / resmi):\n${links.join("\n") || "(tidak ada)"}\n\n` +
       `TEKS HALAMAN:\n${text}`,

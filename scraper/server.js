@@ -1,4 +1,5 @@
-import "./lib/env.js"; // harus paling atas: modul lib/ membaca env saat di-load
+import "./lib/env.js";
+import crypto from "crypto";
 import express from "express";
 import axios from "axios";
 import cron from "node-cron";
@@ -8,7 +9,11 @@ import { embeddingsEnabled } from "./lib/embed.js";
 import { NEWS_TITLE_RE } from "./lib/extract.js";
 import { BUILTIN_SOURCES, learnedSources, recordSource, interleave } from "./lib/sources.js";
 import { recentFromSitemap, clearSitemapCache } from "./lib/sitemap.js";
+import { safeAxiosGet } from "./lib/net.js";
+import { bareHost, buildDiscoveryQueries } from "./lib/opportunity-utils.js";
 import {
+  CvValidationError,
+  isUserCvPath,
   processPage,
   expireOld,
   logRun,
@@ -39,30 +44,6 @@ const UA =
   process.env.BOT_UA ||
   "CampusInfoBot/1.0 (riset info lomba, beasiswa, magang mahasiswa)";
 
-const YEAR = new Date().getFullYear();
-
-// Kata kunci pencarian otomatis (discovery)
-const QUERIES = {
-  // Kata kunci diarahkan ke halaman PENDAFTARAN (bukan berita juara)
-  lomba: [
-    `pendaftaran lomba mahasiswa ${YEAR} guidebook`,
-    `open registration kompetisi nasional mahasiswa ${YEAR}`,
-    `call for paper lomba karya tulis ilmiah mahasiswa ${YEAR} pendaftaran`,
-    `hackathon mahasiswa ${YEAR} daftar sekarang`,
-  ],
-  beasiswa: [
-    `pendaftaran beasiswa S1 ${YEAR} dibuka syarat`,
-    `beasiswa mahasiswa aktif ${YEAR} cara daftar`,
-    `beasiswa LPDP ${YEAR} pendaftaran`,
-  ],
-  magang: [
-    `lowongan magang mahasiswa ${YEAR} daftar`,
-    `internship program mahasiswa Indonesia ${YEAR} apply`,
-    `magang bersertifikat ${YEAR} pendaftaran`,
-  ],
-};
-
-// Pola relevansi per kategori
 const PATTERNS = {
   lomba: /lomba|kompetisi|competition|hackathon|olimpiade|call for paper/i,
   beasiswa: /beasiswa|scholarship/i,
@@ -108,14 +89,15 @@ async function allowedByRobots(url) {
   const { origin } = new URL(url);
   if (!robotsCache.has(origin)) {
     try {
-      const r = await axios.get(`${origin}/robots.txt`, {
+      const r = await safeAxiosGet(`${origin}/robots.txt`, {
         timeout: 7000,
         responseType: "text",
+        maxContentLength: 512_000,
         headers: { "User-Agent": UA },
       });
       robotsCache.set(origin, robotsParser(`${origin}/robots.txt`, r.data));
     } catch {
-      robotsCache.set(origin, null); // tidak ada robots.txt -> anggap boleh
+      robotsCache.set(origin, null);
     }
   }
   const robots = robotsCache.get(origin);
@@ -123,9 +105,8 @@ async function allowedByRobots(url) {
 }
 
 async function fetchHtml(url) {
-  if (!(await allowedByRobots(url))) return null;
   try {
-    const res = await axios.get(url, {
+    const res = await safeAxiosGet(url, {
       timeout: 10000,
       maxContentLength: 3_000_000,
       headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
@@ -210,7 +191,7 @@ async function discover() {
 
   let found = 0;
   let failures = 0;
-  for (const [category, queries] of Object.entries(QUERIES)) {
+  for (const [category, queries] of Object.entries(buildDiscoveryQueries())) {
     for (const q of queries) {
       try {
         const urls = await search(q);
@@ -256,10 +237,8 @@ function linkPriority(url, anchor) {
   return p;
 }
 
-const bareHost = (h) => h.replace(/^www\./, "").toLowerCase();
-
 async function crawlSource(src, results, seenResults, fetched, stats) {
-  const host = bareHost(new URL(src.url).host);
+  const host = bareHost(src.url);
   const queue = [{ url: src.url, prio: Infinity }];
   const queued = new Set([src.url]);
   const budget = src.discovered ? PAGES_PER_DISCOVERED : PAGES_PER_DOMAIN;
@@ -291,6 +270,7 @@ async function crawlSource(src, results, seenResults, fetched, stats) {
     if (fetched.has(url)) continue;
     fetched.add(url);
 
+    if (!(await allowedByRobots(url))) continue;
     const html = await fetchHtml(url);
     pages++;
     await sleep(DELAY_MS);
@@ -306,8 +286,7 @@ async function crawlSource(src, results, seenResults, fetched, stats) {
       .join(" ");
     const text = `${title} ${desc} ${paras}`;
 
-    // Situs spam -> buang seluruh sumber
-    if (SPAM.test(text) || SPAM.test(url)) return;
+    if (SPAM.test(text) || SPAM.test(url)) return pages;
 
     // Halaman dari sitemap / sumber bawaan sering tidak memuat kata kunci di URL
     // (mis. infolomba.id/info-tfest-2026-2208) → pakai kategori sumbernya
@@ -379,10 +358,10 @@ async function runCycle() {
     const seenResults = new Set();
     const fetched = new Set();
 
-    // Jatah halaman dibagi rata per kategori supaya lomba/beasiswa/magang seimbang
     const catCap = Math.ceil(MAX_RESULTS / 3);
     const catPages = { lomba: 0, beasiswa: 0, magang: 0 };
     clearSitemapCache();
+    robotsCache.clear();
 
     for (const src of sources) {
       if (results.length >= MAX_RESULTS) break;
@@ -439,7 +418,37 @@ async function runCycle() {
 let lastStats = null;
 let live = null; // progres siklus yang sedang berjalan
 
-// ---------- Auth helper: verifikasi JWT Supabase dari frontend ----------
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const VALID_CATEGORIES = new Set(["lomba", "magang", "beasiswa"]);
+const ALLOWED_ORIGINS = new Set(
+  (process.env.CORS_ORIGIN || "http://localhost:3000")
+    .split(",")
+    .map((o) => o.trim())
+    .filter((o) => o && o !== "*"),
+);
+
+function hasValidAdminSecret(req) {
+  const expected = process.env.SCRAPER_ADMIN_SECRET;
+  const provided = req.headers["x-scraper-secret"];
+  if (!expected || typeof provided !== "string") return false;
+  const expectedBuf = Buffer.from(expected, "utf8");
+  const providedBuf = Buffer.from(provided, "utf8");
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+function requireAdmin(req, res) {
+  if (!process.env.SCRAPER_ADMIN_SECRET) {
+    res.status(503).json({ error: "Endpoint admin tidak aktif" });
+    return false;
+  }
+  if (!hasValidAdminSecret(req)) {
+    res.status(401).json({ error: "Akses ditolak" });
+    return false;
+  }
+  return true;
+}
+
 async function requireUser(req, res) {
   const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!token) {
@@ -454,20 +463,26 @@ async function requireUser(req, res) {
   return data.user;
 }
 
-// ---------- Server ----------
-app.use(express.json());
+app.use(express.json({ limit: "64kb" }));
 app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", process.env.CORS_ORIGIN || "*");
-  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Scraper-Secret");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
 
 app.get("/", (req, res) => {
+  const basic = { status: running ? "crawling" : "idle", lastRun };
+  if (!hasValidAdminSecret(req)) {
+    return res.json(basic);
+  }
   res.json({
-    status: running ? "crawling" : "idle",
-    lastRun,
+    ...basic,
     total: lastResults.length,
     ai: { enabled: AI_ENABLED, models: MODEL, lastModelUsed, embeddings: embeddingsEnabled(), lastStats },
     progress:
@@ -477,43 +492,50 @@ app.get("/", (req, res) => {
             elapsedSec: Math.round((Date.now() - new Date(live.startedAt)) / 1000),
             crawled: live.results.length,
             maxResults: MAX_RESULTS,
-            ...live.stats, // pages / extracted / skipped / errors sejauh ini
+            ...live.stats,
           }
         : null,
     schedule: CRON_SCHEDULE,
   });
 });
 
-// Frontend: upload CV ke bucket 'cv' di path "<user_id>/cv.pdf", lalu panggil ini.
 app.post("/cv/parse", async (req, res) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const cvPath = req.body?.cvPath || `${user.id}/cv.pdf`;
+  const expectedPath = `${user.id}/cv.pdf`;
+  if (req.body?.cvPath !== undefined && !isUserCvPath(user.id, req.body.cvPath)) {
+    return res.status(400).json({ error: "Path CV tidak valid" });
+  }
   try {
-    const cv = await processCv(user.id, cvPath, { preserveSkills: req.body?.preserveSkills === true });
+    const cv = await processCv(user.id, expectedPath, { preserveSkills: req.body?.preserveSkills === true });
     if (!cv) return res.status(422).json({ error: "CV tidak dapat diproses" });
     res.json(cv);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    if (e instanceof CvValidationError) {
+      return res.status(422).json({ error: e.message });
+    }
+    console.error("[CV] Gagal memproses CV:", e);
+    res.status(500).json({ error: "Gagal memproses CV" });
   }
 });
 
-// Frontend: panggil setelah user mengisi/mengubah biodata (jurusan, minat).
 app.post("/profile/refresh", async (req, res) => {
   const user = await requireUser(req, res);
   if (!user) return;
   try {
     res.json({ embedded: await refreshProfileEmbedding(user.id) });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error("[Profile] Gagal memperbarui embedding:", e);
+    res.status(500).json({ error: "Gagal memperbarui embedding profil" });
   }
 });
 
-// Data BERSIH hasil saringan AI dari Supabase (untuk debug; UI ada di raihhub/web).
-// /results?category=beasiswa   /results?all=1 (ikut tampilkan yang expired)
 app.get("/results", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const { category, all } = req.query;
-  // Daftar: kolom ringkas saja (detail lengkap diambil per item lewat /opportunities/:id)
+  if (category && (typeof category !== "string" || !VALID_CATEGORIES.has(category))) {
+    return res.status(400).json({ error: "Kategori tidak valid" });
+  }
   let q = sb
     .from("opportunities")
     .select("id,category,title,organizer,deadline,domains,summary,official_url,source_url,registration_url,status,updated_at")
@@ -522,12 +544,18 @@ app.get("/results", async (req, res) => {
   if (!all) q = q.eq("status", "active");
   if (category) q = q.eq("category", category);
   const { data, error } = await q;
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) {
+    console.error("[Results] DB error:", error);
+    return res.status(500).json({ error: "Gagal memuat daftar peluang" });
+  }
   res.json(data.map(withLinks));
 });
 
-// Detail satu peluang: semua data hasil ekstraksi (tanpa memanggil AI lagi)
 app.get("/opportunities/:id", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  if (!UUID_RE.test(req.params.id)) {
+    return res.status(400).json({ error: "ID peluang tidak valid" });
+  }
   const { data, error } = await sb
     .from("opportunities")
     .select(
@@ -536,32 +564,33 @@ app.get("/opportunities/:id", async (req, res) => {
     )
     .eq("id", req.params.id)
     .maybeSingle();
-  if (error) return res.status(500).json({ error: error.message });
+  if (error) {
+    console.error("[Opportunity] DB error:", error);
+    return res.status(500).json({ error: "Gagal memuat detail peluang" });
+  }
   if (!data) return res.status(404).json({ error: "Tidak ditemukan" });
   res.json(withLinks(data));
 });
 
-// Link "detail" = halaman resmi (web/IG/TikTok/FB) → halaman sumber → form (jika tak ada keduanya)
 function withLinks(o) {
   return { ...o, url: o.official_url || o.source_url || o.registration_url, time: o.updated_at };
 }
 
-// Hasil crawl mentah siklus terakhir (sebelum disaring AI), untuk debug
 app.get("/results/raw", (req, res) => {
+  if (!requireAdmin(req, res)) return;
   const { category } = req.query;
   res.json(category ? lastResults.filter((r) => r.category === category) : lastResults);
 });
 
-app.get("/run", (req, res) => {
+app.post("/run", (req, res) => {
+  if (!requireAdmin(req, res)) return;
   if (running) return res.json({ message: "Masih berjalan" });
   runCycle();
   res.json({ message: "Crawler dimulai" });
 });
 
-app.listen(PORT, process.env.SCRAPER_HOST || "0.0.0.0", () => {
+const server = app.listen(PORT, process.env.SCRAPER_HOST || "127.0.0.1", () => {
   console.log(`Server: http://localhost:${PORT}`);
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY)
-    console.log("[Config] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY belum diisi di raihhub/.env.local");
   if (!process.env.GEMINI_API_KEY)
     console.log("[Config] GEMINI_API_KEY belum diisi di raihhub/.env.local: ekstraksi AI akan gagal.");
   console.log(`[Cron] Jadwal "${CRON_SCHEDULE}" (Asia/Jakarta), model ${MODEL.join(" → ")}`);
@@ -571,3 +600,9 @@ app.listen(PORT, process.env.SCRAPER_HOST || "0.0.0.0", () => {
     cron.schedule(CRON_SCHEDULE, runCycle, { timezone: "Asia/Jakarta" });
   }
 });
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+  });
+}

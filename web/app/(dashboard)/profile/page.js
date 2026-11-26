@@ -1,6 +1,7 @@
 import Link from "next/link";
 import CvUploadForm from "@/components/CvUploadForm";
 import { requireProfile } from "@/lib/data";
+import { resolveNotice } from "@/lib/domain/notices.mjs";
 import { userSkillNames } from "@/lib/domain/relevance.mjs";
 import {
   CATEGORY_LABELS,
@@ -36,6 +37,7 @@ function Section({ title, children }) {
 
 export default async function ProfilePage({ searchParams }) {
   const { saved, notice } = await searchParams;
+  const noticeMessage = resolveNotice(notice);
   const { session, profile: p } = await requireProfile("/profile");
   const manualSkills = new Set(userSkillNames({ skills: p.skills }));
   const cvSkills = userSkillNames(p).filter((skill) => !manualSkills.has(skill));
@@ -56,7 +58,7 @@ export default async function ProfilePage({ searchParams }) {
           </Link>
         </div>
         {saved && <p className="mb-2 text-sm text-ok">Profil diperbarui. Rekomendasi ikut menyesuaikan.</p>}
-        {notice && <p className="mb-2 text-sm text-warn">{notice}</p>}
+        {noticeMessage && <p className="mb-2 text-sm text-warn">{noticeMessage}</p>}
 
         <Section title="Akademik">
           <dl className="grid gap-1.5 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">

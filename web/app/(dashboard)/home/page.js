@@ -5,6 +5,7 @@ import SaveButton from "@/components/SaveButton";
 import { getDashboardFeed } from "@/lib/data";
 import { CLOSING_SOON_DAYS } from "@/lib/domain/deadline.mjs";
 import { sortOpportunities } from "@/lib/domain/explore.mjs";
+import { resolveNotice } from "@/lib/domain/notices.mjs";
 
 export const metadata = { title: "Home" };
 
@@ -60,14 +61,21 @@ function ClosingSoon({ items, today }) {
 
 export default async function HomePage({ searchParams }) {
   const { welcome, notice } = await searchParams;
-  const { profile, items, today } = await getDashboardFeed("/home");
+  const noticeMessage = resolveNotice(notice);
+  const { profile, items, today, totalActive } = await getDashboardFeed("/home");
 
   const forYou = sortOpportunities(items, "relevance").slice(0, 6);
+  const forYouIds = new Set(forYou.map((o) => o.id));
   const closingSoon = sortOpportunities(
     items.filter((o) => o.deadlineStatus === "closing_soon"),
     "deadline",
   ).slice(0, 5);
-  const newest = sortOpportunities(items, "newest").slice(0, 5);
+  const newestPool = sortOpportunities(
+    items.filter((o) => !forYouIds.has(o.id)),
+    "newest",
+  );
+  const relevantNewest = newestPool.filter((o) => (o.match.scorePercent ?? 0) >= 60);
+  const newest = (relevantNewest.length >= 3 ? relevantNewest : newestPool.length ? newestPool : sortOpportunities(items, "newest")).slice(0, 5);
   const scored = items.some((o) => o.match.scorePercent != null);
   const list = (rows, showScore) =>
     rows.length ? (
@@ -94,12 +102,12 @@ export default async function HomePage({ searchParams }) {
             href="/explore?mode=all"
             className="inline-flex min-h-10 items-center gap-2 rounded-inner border border-line-strong px-3 text-sm font-semibold text-accent hover:border-accent hover:bg-accent-soft"
           >
-            {items.length} peluang aktif
+            {totalActive} peluang aktif
             <ArrowLeftIcon width={15} height={15} className="rotate-180" />
           </Link>
         </div>
         {welcome && <p className="mt-3 text-sm text-ok">Profil tersimpan. Ini rekomendasi pertamamu.</p>}
-        {notice && <p className="mt-1 text-sm text-warn">{notice}</p>}
+        {noticeMessage && <p className="mt-1 text-sm text-warn">{noticeMessage}</p>}
         {!scored && items.length > 0 && (
           <p className="mt-3 text-sm text-warn">
             Skor belum bisa dihitung. <Link href="/profile/edit" className="underline">Lengkapi minat atau keahlian</Link>.

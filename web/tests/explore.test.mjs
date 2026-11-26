@@ -60,6 +60,15 @@ test("filterOpportunities: kedaluwarsa selalu disembunyikan, filter & pencarian 
   assert.deepEqual(ids({ semester: "6" }), ["b", "d"]);
   assert.deepEqual(ids({ workSystem: "remote" }), ["b"]);
   assert.deepEqual(ids({ deadline: "7" }), ["a"]);
+
+  const withLevels = [
+    { ...list[0], eligible_levels: ["S1"] },
+    { ...list[1], eligible_levels: ["S2", "S3"] },
+    { ...list[3], eligible_levels: [] },
+  ];
+  const s1Ids = filterOpportunities(withLevels, parseExploreState({ level: "s1" }), TODAY).map((o) => o.id);
+  assert.deepEqual(s1Ids, ["a", "d"]);
+  assert.equal(toExploreQuery(parseExploreState({ level: "S1" })), "?level=S1");
 });
 
 test("sortOpportunities: relevansi, tenggat terdekat, terbaru", () => {

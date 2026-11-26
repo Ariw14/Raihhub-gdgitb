@@ -4,15 +4,27 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { authClient } from "@/lib/supabase";
 import { INVALID_RESET_LINK, RESET_PATH, recoveryCookieName } from "@/lib/recovery";
-import { ACCESS_COOKIE, clearSession, safeNext, writeSession } from "@/lib/session";
+import { ACCESS_COOKIE, REFRESH_COOKIE, clearSession, safeNext, writeSession } from "@/lib/session";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_PASSWORD_LENGTH = 128;
 
-function readCredentials(formData) {
+function appOrigin() {
+  const raw = process.env.APP_URL || "http://localhost:3000";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.origin;
+  } catch {}
+  return "http://localhost:3000";
+}
+
+function readCredentials(formData, { requireMinLength = true } = {}) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
   if (!EMAIL_RE.test(email)) return { error: "Format email tidak valid.", email };
-  if (password.length < 8) return { error: "Kata sandi minimal 8 karakter.", email };
+  if (!password) return { error: "Kata sandi wajib diisi.", email };
+  if (requireMinLength && password.length < 8) return { error: "Kata sandi minimal 8 karakter.", email };
+  if (password.length > MAX_PASSWORD_LENGTH) return { error: "Kata sandi terlalu panjang.", email };
   return { email, password };
 }
 
@@ -27,17 +39,20 @@ function mapSupabaseAuthError(message, mode) {
   if (/confirm/i.test(msg)) {
     return "Email belum dikonfirmasi. Cek kotak masuk atau folder spam email kamu.";
   }
-  if (/sending|smtp|email/i.test(msg) && mode === "register") {
-    return "Gagal mengirim email verifikasi. Coba lagi beberapa saat.";
+  if (/sending|smtp|email/i.test(msg) && (mode === "register" || mode === "forgot")) {
+    return "Gagal mengirim email. Coba lagi beberapa saat.";
   }
   if (/weak|password/i.test(msg) && mode === "register") {
     return "Kata sandi terlalu lemah. Gunakan minimal 8 karakter dengan kombinasi huruf dan angka.";
+  }
+  if (mode === "forgot") {
+    return "Gagal memproses permintaan reset kata sandi. Coba lagi beberapa saat.";
   }
   return mode === "login" ? "Email atau kata sandi salah." : "Gagal membuat akun. Periksa data kamu lalu coba lagi.";
 }
 
 export async function login(_prev, formData) {
-  const creds = readCredentials(formData);
+  const creds = readCredentials(formData, { requireMinLength: false });
   if (creds.error) return { error: creds.error };
 
   const { data, error } = await authClient().auth.signInWithPassword(creds);
@@ -54,7 +69,13 @@ export async function register(_prev, formData) {
   const fullName = String(formData.get("full_name") || "").trim().slice(0, 80);
   if (!fullName) return { error: "Nama lengkap wajib diisi." };
 
-  const { data, error } = await authClient().auth.signUp({ ...creds, options: { data: { full_name: fullName } } });
+  const { data, error } = await authClient().auth.signUp({
+    ...creds,
+    options: {
+      data: { full_name: fullName },
+      emailRedirectTo: `${appOrigin()}/login`,
+    },
+  });
   if (error) {
     return { error: mapSupabaseAuthError(error.message, "register") };
   }
@@ -66,8 +87,22 @@ export async function register(_prev, formData) {
 }
 
 export async function logout() {
-  const accessToken = (await cookies()).get(ACCESS_COOKIE)?.value;
-  if (accessToken) await authClient().auth.admin.signOut(accessToken).catch(() => { });
+  const store = await cookies();
+  const accessToken = store.get(ACCESS_COOKIE)?.value;
+  const refreshToken = store.get(REFRESH_COOKIE)?.value;
+  const client = authClient();
+
+  let revoked = false;
+  if (accessToken) {
+    const { error } = await client.auth.admin.signOut(accessToken).catch(() => ({ error: true }));
+    revoked = !error;
+  }
+  if (!revoked && refreshToken) {
+    const { data } = await client.auth.refreshSession({ refresh_token: refreshToken }).catch(() => ({ data: null }));
+    if (data?.session?.access_token) {
+      await client.auth.admin.signOut(data.session.access_token).catch(() => {});
+    }
+  }
   await clearSession();
   redirect("/");
 }
@@ -79,15 +114,17 @@ export async function forgotPassword(_prev, formData) {
     return { error: "Format email tidak valid." };
   }
 
-  const { error } = await authClient().auth.resetPasswordForEmail(email);
+  const { error } = await authClient().auth.resetPasswordForEmail(email, {
+    redirectTo: `${appOrigin()}${RESET_PATH}`,
+  });
 
   if (error) {
     console.error("Reset password error:", error);
-    return { error: error.message };
+    return { error: mapSupabaseAuthError(error.message, "forgot") };
   }
 
   return {
-    notice: "Jika email terdaftar, link reset kata sandi akan dikirim."
+    notice: "Jika email terdaftar, link reset kata sandi akan dikirim.",
   };
 }
 
@@ -97,6 +134,9 @@ export async function resetPassword(_prev, formData) {
 
   if (password.length < 8) {
     return { error: "Kata sandi minimal 8 karakter." };
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return { error: "Kata sandi terlalu panjang." };
   }
 
   if (password !== confirmPassword) {
@@ -131,8 +171,8 @@ export async function resetPassword(_prev, formData) {
     };
   }
 
-  await supabase.auth.signOut();
-  store.set(cookieName, "", { path: RESET_PATH, maxAge: 0 });
+  await supabase.auth.signOut().catch(() => {});
+  store.delete({ name: cookieName, path: RESET_PATH });
   await clearSession();
 
   redirect("/login");

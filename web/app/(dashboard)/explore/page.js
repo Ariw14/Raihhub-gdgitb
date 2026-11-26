@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 import ExploreFilters from "@/components/ExploreFilters";
 import LinkPending from "@/components/LinkPending";
 import OpportunityCard from "@/components/OpportunityCard";
@@ -24,7 +25,7 @@ export default async function ExplorePage({ searchParams }) {
   const state = parseExploreState(params);
   const currentQuery = toExploreQuery(state);
   const selectedId = typeof params.opportunityId === "string" ? params.opportunityId : null;
-  const { session, items, today, selected: detail } = await getDashboardFeed(`/explore${currentQuery}`, {
+  const { session, items, today, selected: detail } = await getDashboardFeed(withOpportunityId(currentQuery, selectedId), {
     state,
     selectedId,
   });
@@ -35,7 +36,7 @@ export default async function ExplorePage({ searchParams }) {
   const selectedOutsideFilter = Boolean(selected && !items.some((o) => o.id === selected.id));
 
   if (selected) {
-    await logView(session.accessToken, session.user.id, selected.id);
+    after(() => logView(session.accessToken, session.user.id, selected.id));
   }
 
   const showScore = state.mode === "for-you";
