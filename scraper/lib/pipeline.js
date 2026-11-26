@@ -40,7 +40,8 @@ async function removeIfExists(url, existing, stats) {
   if (!error) stats.removed++;
 }
 
-export async function processPage(url, html, stats) {
+export async function processPage(url, html, stats, signal) {
+  signal?.throwIfAborted();
   stats.pages++;
   const { title, text, links, hash } = cleanHtml(html, url);
 
@@ -60,7 +61,8 @@ export async function processPage(url, html, stats) {
 
   if (existing?.content_hash === hash) return skip(stats, "tidak_berubah");
 
-  const result = await extractOpportunity({ url, text, links });
+  const result = await extractOpportunity({ url, text, links, signal });
+  signal?.throwIfAborted();
   if (!result.ok) {
     await removeIfExists(url, existing, stats);
     return skip(stats, result.reason);
@@ -106,7 +108,8 @@ export async function processPage(url, html, stats) {
   const [embedding] = await embed([
     `${opp.title}. Kategori: ${opp.category}. Bidang: ${opp.domains.join(", ")}. ` +
       `Tag: ${opp.tags.join(", ")}. ${opp.summary}`,
-  ]);
+  ], "document", signal);
+  signal?.throwIfAborted();
 
   const { page_type, has_registration_info, ...fields } = opp;
   const semesterRangeValid =

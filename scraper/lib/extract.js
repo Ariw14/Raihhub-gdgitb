@@ -160,9 +160,10 @@ export function cleanHtml(html, baseUrl) {
   return { title, text, links, hash };
 }
 
-export async function extractOpportunity({ url, text, links }) {
+export async function extractOpportunity({ url, text, links, signal }) {
   const o = await generateJson({
     schema: OpportunitySchema,
+    signal,
     systemInstruction: SYSTEM,
     contents:
       `Tanggal hari ini: ${todayInJakarta()}\n` +

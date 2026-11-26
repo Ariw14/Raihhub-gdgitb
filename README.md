@@ -131,6 +131,16 @@ npm start
 ```
 Untuk menjalankan API CV dan profil saja, set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false`. Di production, satu proses scraper yang selalu aktif dapat memakai `CRON_SCHEDULE=0 */12 * * *` untuk scraping pukul 00.00 dan 12.00 WIB.
 
+### Deploy scraper di Vercel
+
+1. Import `scraper/` sebagai project Express. Isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, dan `SCRAPER_ADMIN_SECRET` di environment **Production**. Pertahankan opsi **Automatically expose System Environment Variables** agar `VERCEL=1` tersedia.
+2. Arahkan `SCRAPER_URL` pada project `web/` ke origin HTTPS project scraper lalu redeploy web.
+3. Di Supabase Vault, simpan origin HTTPS scraper sebagai `raihhub_scraper_url` dan nilai yang sama dengan `SCRAPER_ADMIN_SECRET` sebagai `raihhub_scraper_admin_secret`. Jalankan [schedule-supabase.sql](scraper/ops/schedule-supabase.sql) dari SQL Editor. Job ini memanggil `POST /run` setiap 10 menit. Menjalankan SQL kembali dengan nama job yang sama memperbarui jadwalnya.
+4. Konfirmasi dua run terjadwal di `scrape_runs`. Status sukses di Supabase Cron menunjukkan permintaan telah masuk antrean. Periksa respons HTTP terbaru di `net._http_response` dan `finished_at` di `scrape_runs` untuk memastikan scraper selesai.
+
+Di Vercel, setiap permintaan `POST /run` menunggu hasil dengan anggaran crawl 85 detik. Run yang mencapai batas waktu tercatat sebagai `partial`, dan titik awal urutan sumber bergeser setiap 10 menit. Peluang dan riwayat run tersimpan di Supabase. File hasil dan sumber yang dipelajari tersedia saat menjalankan scraper sebagai proses Node.js biasa.
+
+
 ### Langkah 4 — Jalankan Aplikasi Web
 ```bash
 cd web

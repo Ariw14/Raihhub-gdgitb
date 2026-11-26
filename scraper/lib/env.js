@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-dotenv.config({
+if (process.env.VERCEL !== "1") dotenv.config({
   path: [path.resolve(here, "../../.env.local"), path.resolve(here, "../.env")],
   quiet: true,
 });

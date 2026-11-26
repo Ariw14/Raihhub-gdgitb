@@ -1,5 +1,6 @@
 import "./lib/env.js";
 import crypto from "crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import express from "express";
 import axios from "axios";
 import cron from "node-cron";
@@ -26,11 +27,13 @@ import robotsParser from "robots-parser";
 import fs from "fs";
 import ora from "ora";
 import path from "path";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 5001;
+const IS_VERCEL = process.env.VERCEL === "1";
+const VERCEL_CRAWL_BUDGET_MS = 85_000;
 
 // ---------- Konfigurasi (bisa diubah lewat environment variable) ----------
 // Batas total halaman relevan per siklus (semua sumber) & per sumber bawaan
@@ -65,8 +68,6 @@ const SKIP_EXT =
 const PAGES_PER_DISCOVERED = Number(process.env.PAGES_PER_DISCOVERED) || 3;
 
 // ---------- Helper ----------
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 function normalize(url) {
   try {
     const u = new URL(url);
@@ -85,12 +86,13 @@ function classify(text) {
 }
 
 const robotsCache = new Map();
-async function allowedByRobots(url) {
+async function allowedByRobots(url, signal) {
   const { origin } = new URL(url);
   if (!robotsCache.has(origin)) {
     try {
       const r = await safeAxiosGet(`${origin}/robots.txt`, {
         timeout: 7000,
+        signal,
         responseType: "text",
         maxContentLength: 512_000,
         headers: { "User-Agent": UA },
@@ -104,10 +106,11 @@ async function allowedByRobots(url) {
   return !robots || robots.isAllowed(url, UA) !== false;
 }
 
-async function fetchHtml(url) {
+async function fetchHtml(url, signal) {
   try {
     const res = await safeAxiosGet(url, {
       timeout: 10000,
+      signal,
       maxContentLength: 3_000_000,
       headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml" },
     });
@@ -119,7 +122,7 @@ async function fetchHtml(url) {
 }
 
 // ---------- Discovery: cari URL sendiri lewat search API ----------
-async function searchSerper(q) {
+async function searchSerper(q, signal) {
   const { data } = await axios.post(
     "https://google.serper.dev/search",
     { q, gl: "id", hl: "id", num: 10 },
@@ -129,12 +132,13 @@ async function searchSerper(q) {
         "Content-Type": "application/json",
       },
       timeout: 10000,
+      signal,
     },
   );
   return (data.organic || []).map((r) => r.link);
 }
 
-async function searchBrave(q) {
+async function searchBrave(q, signal) {
   const { data } = await axios.get(
     "https://api.search.brave.com/res/v1/web/search",
     {
@@ -144,6 +148,7 @@ async function searchBrave(q) {
         Accept: "application/json",
       },
       timeout: 10000,
+      signal,
     },
   );
   return (data.web?.results || []).map((r) => r.url);
@@ -163,11 +168,12 @@ const DISCOVERY_TLS_ERRORS = new Set([
   "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
 ]);
 
-async function searchFree(q) {
+async function searchFree(q, signal) {
   const { data } = await axios.get("https://html.duckduckgo.com/html/", {
     params: { q, kl: "id-id" },
     headers: { "User-Agent": BROWSER_UA, "Accept-Language": "id-ID,id;q=0.9" },
     timeout: 15000,
+    signal,
   });
   const $ = cheerio.load(data);
   return $("a.result__a")
@@ -184,8 +190,8 @@ async function searchFree(q) {
     .slice(0, 10);
 }
 
-async function discover() {
-  const sources = [...BUILTIN_SOURCES, ...learnedSources()];
+async function discover(signal) {
+  const sources = [...BUILTIN_SOURCES, ...(IS_VERCEL ? [] : learnedSources())];
   const [search, name] = process.env.SERPER_API_KEY
     ? [searchSerper, "Serper"]
     : process.env.BRAVE_API_KEY
@@ -204,7 +210,8 @@ async function discover() {
   for (const [category, queries] of Object.entries(buildDiscoveryQueries())) {
     for (const q of queries) {
       try {
-        const urls = await search(q);
+        signal?.throwIfAborted();
+        const urls = await search(q, signal);
         for (const u of urls) {
           const url = normalize(u);
           if (!url) continue;
@@ -214,6 +221,7 @@ async function discover() {
           found++;
         }
       } catch (e) {
+        if (signal?.aborted) return interleave(sources);
         const code = e.code || e.cause?.code;
         if (search === searchFree && DISCOVERY_TLS_ERRORS.has(code)) {
           console.warn(`\n[Discovery] Sertifikat ${name} ditolak (${code}). Lanjut dengan sumber yang sudah tersedia.`);
@@ -223,7 +231,12 @@ async function discover() {
         console.log(`\n[Discovery] ${name} gagal "${q}": ${e.response?.status || code || e.message}`);
         if (failures >= 2 && found === 0) break; // kemungkinan diblokir → jangan dipaksa
       }
-      await sleep(search === searchFree ? 3000 : 500);
+      try {
+        await sleep(search === searchFree ? 3000 : 500, undefined, { signal });
+      } catch (error) {
+        if (signal?.aborted) return interleave(sources);
+        throw error;
+      }
     }
     if (failures >= 2 && found === 0) break;
   }
@@ -252,7 +265,7 @@ function linkPriority(url, anchor) {
   return p;
 }
 
-async function crawlSource(src, results, seenResults, fetched, stats) {
+async function crawlSource(src, results, seenResults, fetched, stats, signal) {
   const host = bareHost(src.url);
   const queue = [{ url: src.url, prio: Infinity }];
   const queued = new Set([src.url]);
@@ -263,7 +276,7 @@ async function crawlSource(src, results, seenResults, fetched, stats) {
   if (src.sitemap) {
     try {
       const match = src.category === "magang" ? /magang|intern|lowongan/i : null;
-      const urls = await recentFromSitemap(new URL(src.url).origin, UA, { limit: budget * 2, match });
+      const urls = await recentFromSitemap(new URL(src.url).origin, UA, { limit: budget * 2, match, signal });
       urls.forEach((u, i) => {
         const full = normalize(u);
         if (!full || queued.has(full) || SKIP_EXT.test(new URL(full).pathname)) return;
@@ -276,6 +289,7 @@ async function crawlSource(src, results, seenResults, fetched, stats) {
   }
 
   while (
+    !signal?.aborted &&
     queue.length &&
     pages < budget &&
     results.length < MAX_RESULTS
@@ -285,10 +299,10 @@ async function crawlSource(src, results, seenResults, fetched, stats) {
     if (fetched.has(url)) continue;
     fetched.add(url);
 
-    if (!(await allowedByRobots(url))) continue;
-    const html = await fetchHtml(url);
+    if (!(await allowedByRobots(url, signal)) || signal?.aborted) continue;
+    const html = await fetchHtml(url, signal);
     pages++;
-    await sleep(DELAY_MS);
+    await sleep(DELAY_MS, undefined, { signal });
     if (!html) continue;
 
     const $ = cheerio.load(html);
@@ -311,8 +325,9 @@ async function crawlSource(src, results, seenResults, fetched, stats) {
     // Ekstraksi AI → Supabase (halaman listing otomatis dibuang oleh LLM)
     if (category && AI_ENABLED) {
       try {
-        await processPage(url, html, stats);
+        await processPage(url, html, stats, signal);
       } catch (e) {
+        signal?.throwIfAborted();
         stats.errors++;
         console.log(`\n[AI] Gagal ${url}: ${e.status || ""} ${e.message}`);
       }
@@ -364,13 +379,21 @@ async function runCycle() {
   const stats = newStats();
   let note = null;
   let summary = null;
+  let logged = false;
+  let fatal = false;
+  const signal = IS_VERCEL ? AbortSignal.timeout(VERCEL_CRAWL_BUDGET_MS) : undefined;
+  const results = [];
+  live = { startedAt, stats, results };
 
   try {
-    const sources = await discover();
+    const discoverySignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(18_000)]) : undefined;
+    let sources = await discover(discoverySignal);
+    if (IS_VERCEL && sources.length) {
+      const start = Math.floor(Date.parse(startedAt) / 600_000) % sources.length;
+      sources = [...sources.slice(start), ...sources.slice(0, start)];
+    }
     spinner.text = `Ditemukan ${sources.length} sumber, mulai merayap...`;
 
-    const results = [];
-    live = { startedAt, stats, results };
     const seenResults = new Set();
     const fetched = new Set();
 
@@ -380,16 +403,23 @@ async function runCycle() {
     robotsCache.clear();
 
     for (const src of sources) {
-      if (results.length >= MAX_RESULTS) break;
+      if (signal?.aborted || results.length >= MAX_RESULTS) break;
       if ((catPages[src.category] || 0) >= catCap) continue;
       spinner.text = `Merayap: ${src.url} (${results.length}/${MAX_RESULTS}, AI tersimpan: ${stats.extracted})`;
       const before = stats.extracted;
-      catPages[src.category] =
-        (catPages[src.category] || 0) + (await crawlSource(src, results, seenResults, fetched, stats));
       try {
-        recordSource(src, stats.extracted - before); // pelajari sumber yang produktif
-      } catch (e) {
-        console.log(`\n[Sources] Gagal menyimpan: ${e.message}`);
+        const pages = await crawlSource(src, results, seenResults, fetched, stats, signal);
+        catPages[src.category] = (catPages[src.category] || 0) + pages;
+      } catch (error) {
+        if (signal?.aborted) break;
+        throw error;
+      }
+      if (!IS_VERCEL) {
+        try {
+          recordSource(src, stats.extracted - before);
+        } catch (error) {
+          console.log(`\n[Sources] Gagal menyimpan: ${error.message}`);
+        }
       }
     }
 
@@ -399,27 +429,22 @@ async function runCycle() {
       return null;
     });
     note = expired === null ? "expire_failed" : `expired=${expired}`;
+    if (signal?.aborted) note += "; time_budget_reached";
     lastStats = stats;
 
     lastResults = results;
     lastRun = new Date().toISOString();
 
-    const text = results
-      .map(
-        (r, i) =>
-          `--- [${i + 1}] ${r.category.toUpperCase()} ---\n` +
-          `Judul: ${r.title}\nURL: ${r.url}\nWaktu: ${r.time}\nCuplikan: ${r.snippet}\n\n`,
-      )
-      .join("");
-    fs.writeFileSync(path.join(__dirname, "results.txt"), text, "utf-8");
-    fs.writeFileSync(path.join(__dirname, "results.json"), JSON.stringify(results, null, 2), "utf-8");
+    if (!IS_VERCEL) saveLocalResults(results);
 
     summary = `${results.length} hasil crawl. ${stats.extracted} tersimpan di Supabase, ${stats.skipped} dilewati, ${stats.errors} error.`;
   } catch (e) {
+    fatal = true;
+    stats.errors++;
     note = `fatal: ${e.message}`;
     spinner.fail(`Error: ${e.message}`);
   } finally {
-    const logged = await logRun(startedAt, stats, note).then(
+    logged = await logRun(startedAt, stats, note).then(
       () => true,
       (error) => {
         console.warn(`\n[DB] Gagal mencatat scrape_runs: ${error.message}`);
@@ -428,12 +453,26 @@ async function runCycle() {
     );
     if (summary) {
       if (!logged) spinner.warn(`Selesai sebagian: ${summary} Riwayat siklus gagal ditulis.`);
-      else if (stats.errors) spinner.warn(`Selesai sebagian: ${summary}`);
+      else if (stats.errors || signal?.aborted) spinner.warn(`Selesai sebagian: ${summary} (${note})`);
       else if (!lastResults.length) spinner.warn("Tidak ada hasil crawl.");
       else spinner.succeed(`Selesai: ${summary}`);
     }
     running = false;
   }
+  const status = stats.errors || signal?.aborted ? "partial" : "completed";
+  return { startedAt, stats, status: fatal || !logged ? "failed" : status };
+}
+
+function saveLocalResults(results) {
+  const text = results
+    .map(
+      (r, i) =>
+        `--- [${i + 1}] ${r.category.toUpperCase()} ---\n` +
+        `Judul: ${r.title}\nURL: ${r.url}\nWaktu: ${r.time}\nCuplikan: ${r.snippet}\n\n`,
+    )
+    .join("");
+  fs.writeFileSync(path.join(__dirname, "results.txt"), text, "utf-8");
+  fs.writeFileSync(path.join(__dirname, "results.json"), JSON.stringify(results, null, 2), "utf-8");
 }
 
 let lastStats = null;
@@ -497,6 +536,11 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use((req, res, next) => {
+  if (!sb) return res.status(503).json({ status: "unavailable", error: "Konfigurasi Supabase scraper belum valid." });
+  next();
+});
+
 app.get("/", (req, res) => {
   const basic = { status: running ? "crawling" : "idle", lastRun };
   if (!hasValidAdminSecret(req)) {
@@ -516,7 +560,7 @@ app.get("/", (req, res) => {
             ...live.stats,
           }
         : null,
-    schedule: CRON_SCHEDULE,
+    schedule: IS_VERCEL ? "external" : CRON_SCHEDULE,
   });
 });
 
@@ -616,27 +660,44 @@ app.get("/results/raw", (req, res) => {
   res.json(category ? lastResults.filter((r) => r.category === category) : lastResults);
 });
 
-app.post("/run", (req, res) => {
+app.post("/run", async (req, res) => {
   if (!requireAdmin(req, res)) return;
-  if (running) return res.json({ message: "Masih berjalan" });
-  runCycle();
-  res.json({ message: "Crawler dimulai" });
-});
-
-const server = app.listen(PORT, process.env.SCRAPER_HOST || "127.0.0.1", () => {
-  console.log(`Server: http://localhost:${PORT}`);
-  if (!process.env.GEMINI_API_KEY)
-    console.log("[Config] GEMINI_API_KEY belum diisi di raihhub/.env.local: ekstraksi AI akan gagal.");
-  console.log(`[Cron] Jadwal "${CRON_SCHEDULE}" (Asia/Jakarta), model ${MODEL.join(" → ")}`);
-
-  if (process.env.RUN_ON_START !== "false") runCycle();
-  if (process.env.SCRAPER_CRON_ENABLED !== "false") {
-    cron.schedule(CRON_SCHEDULE, runCycle, { timezone: "Asia/Jakarta" });
+  if (running) return res.status(IS_VERCEL ? 409 : 200).json({ message: "Masih berjalan" });
+  if (!IS_VERCEL) {
+    void runCycle();
+    return res.json({ message: "Crawler dimulai" });
   }
+
+  if (AI_ENABLED && !process.env.GEMINI_API_KEY) {
+    return res.status(503).json({ error: "GEMINI_API_KEY belum dikonfigurasi." });
+  }
+  const run = await runCycle();
+  return res.status(run.status === "failed" ? 500 : 200).json(run);
 });
 
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    server.close(() => process.exit(0));
+export default app;
+
+if (!IS_VERCEL && process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  startServer();
+}
+
+function startServer() {
+  const server = app.listen(PORT, process.env.SCRAPER_HOST || "127.0.0.1", () => {
+    console.log(`Server: http://localhost:${PORT}`);
+    if (!process.env.GEMINI_API_KEY)
+      console.log("[Config] GEMINI_API_KEY belum diisi di raihhub/.env.local: ekstraksi AI akan gagal.");
+    console.log(`[Cron] Jadwal "${CRON_SCHEDULE}" (Asia/Jakarta), model ${MODEL.join(" → ")}`);
+
+    if (!sb) return;
+    if (process.env.RUN_ON_START !== "false") void runCycle();
+    if (process.env.SCRAPER_CRON_ENABLED !== "false") {
+      cron.schedule(CRON_SCHEDULE, runCycle, { timezone: "Asia/Jakarta" });
+    }
   });
+
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.on(signal, () => {
+      server.close(() => process.exit(0));
+    });
+  }
 }

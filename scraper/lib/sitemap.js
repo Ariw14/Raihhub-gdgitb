@@ -2,9 +2,10 @@ import { safeAxiosGet } from "./net.js";
 
 const cache = new Map();
 
-async function getXml(url, ua) {
+async function getXml(url, ua, signal) {
   const { data } = await safeAxiosGet(url, {
     timeout: 15000,
+    signal,
     responseType: "text",
     maxContentLength: 15_000_000,
     headers: { "User-Agent": ua },
@@ -22,18 +23,19 @@ function parse(xml) {
   return { isIndex: /<sitemapindex/i.test(xml), entries };
 }
 
-async function load(origin, ua) {
+async function load(origin, ua, signal) {
   // Sitemap dari robots.txt, lalu lokasi umum
   const candidates = [];
   try {
-    const robots = await getXml(`${origin}/robots.txt`, ua);
+    const robots = await getXml(`${origin}/robots.txt`, ua, signal);
     for (const m of robots.matchAll(/^sitemap:\s*(\S+)/gim)) candidates.push(m[1]);
   } catch {}
   candidates.push(`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`, `${origin}/wp-sitemap.xml`);
 
   for (const sm of [...new Set(candidates)]) {
+    signal?.throwIfAborted();
     try {
-      let { isIndex, entries } = parse(await getXml(sm, ua));
+      let { isIndex, entries } = parse(await getXml(sm, ua, signal));
       if (isIndex) {
         // Indeks: buka sub-sitemap posting yang paling baru (maks 2)
         const subs = entries
@@ -43,7 +45,7 @@ async function load(origin, ua) {
         entries = [];
         for (const s of subs) {
           try {
-            entries.push(...parse(await getXml(s.url, ua)).entries);
+            entries.push(...parse(await getXml(s.url, ua, signal)).entries);
           } catch {}
         }
       }
@@ -59,8 +61,8 @@ async function load(origin, ua) {
  * URL terbaru dari sitemap situs `origin`.
  * Urut: lastmod terbaru, lalu angka ID di akhir URL (mis. /info-xxx-2208) yang lebih besar.
  */
-export async function recentFromSitemap(origin, ua, { limit = 15, match = null } = {}) {
-  if (!cache.has(origin)) cache.set(origin, load(origin, ua));
+export async function recentFromSitemap(origin, ua, { limit = 15, match = null, signal } = {}) {
+  if (!cache.has(origin)) cache.set(origin, load(origin, ua, signal));
   const all = await cache.get(origin);
   return all
     .filter((e) => {

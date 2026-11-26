@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
@@ -17,7 +18,6 @@ const MODEL_UNAVAILABLE = new Set([404]);
 const COOLDOWN_MS = 10 * 60 * 1000;
 const UNAVAILABLE_COOLDOWN_MS = 60 * 60 * 1000;
 const cooldownUntil = new Map();
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function candidates() {
   const now = Date.now();
@@ -27,7 +27,7 @@ function candidates() {
 
 export let lastModelUsed = null;
 
-export async function generateJson({ schema, contents, systemInstruction, attempts = 3 }) {
+export async function generateJson({ schema, contents, systemInstruction, attempts = 3, signal }) {
   if (MODELS.length === 0) {
     throw new Error("GEMINI_MODELS kosong; tidak ada model yang dikonfigurasi.");
   }
@@ -40,12 +40,14 @@ export async function generateJson({ schema, contents, systemInstruction, attemp
   for (let round = 0; round < attempts; round++) {
     let anyModelReachable = false;
     for (const model of candidates()) {
+      signal?.throwIfAborted();
       try {
         const res = await ai.models.generateContent({
           model,
           contents,
           config: {
             systemInstruction,
+            abortSignal: signal,
             responseMimeType: "application/json",
             responseJsonSchema: jsonSchema,
             temperature: 0.1,
@@ -66,6 +68,7 @@ export async function generateJson({ schema, contents, systemInstruction, attemp
           .join("; ");
         console.warn(`[Gemini] Skema tidak valid (${model}): ${summary}`);
       } catch (e) {
+        signal?.throwIfAborted();
         if (e instanceof SyntaxError) {
           anyModelReachable = true;
           sawInvalidOutput = true;
@@ -83,7 +86,7 @@ export async function generateJson({ schema, contents, systemInstruction, attemp
       }
     }
     if (sawInvalidOutput && anyModelReachable && !lastErr) return null;
-    await sleep(2000 * 2 ** round);
+    await sleep(2000 * 2 ** round, undefined, { signal });
   }
   if (sawInvalidOutput && !lastErr) return null;
   throw lastErr || new Error("Semua model Gemini gagal merespons.");
@@ -91,11 +94,12 @@ export async function generateJson({ schema, contents, systemInstruction, attemp
 
 export const EMBED_MODEL = process.env.GEMINI_EMBED_MODEL || "gemini-embedding-001";
 
-export async function embed(texts, kind = "document") {
+export async function embed(texts, kind = "document", signal) {
   const res = await ai.models.embedContent({
     model: EMBED_MODEL,
     contents: texts,
     config: {
+      abortSignal: signal,
       outputDimensionality: 1024,
       taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
     },

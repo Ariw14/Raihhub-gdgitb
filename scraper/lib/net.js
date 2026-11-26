@@ -9,6 +9,7 @@ export { assertPublicUrl, isPrivateIp };
 export async function safeAxiosGet(url, options = {}, { maxRedirects = 5, lookupFn = dnsLookup } = {}) {
   let current = url;
   for (let hop = 0; hop <= maxRedirects; hop++) {
+    options.signal?.throwIfAborted();
     const safeUrl = await assertPublicUrl(current, lookupFn);
     const res = await axios.get(safeUrl, {
       ...options,
