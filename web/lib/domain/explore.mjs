@@ -1,7 +1,5 @@
 /**
- * State Explore di URL, filter, urutan, dan paginasi bertahap.
- * Provenance: pola UrlManager + batas muat 25/batch LinkedIn Jobs
- * (docs/REA-LINKEDIN-INTEGRATION.md §3.3–3.4, §5.2), disesuaikan ke PRD §4.1.4.
+ * State Explore di URL, filter, urutan, dan paginasi bertahap (25/batch).
  */
 import { deadlineStatus, daysUntil } from "./deadline.mjs";
 

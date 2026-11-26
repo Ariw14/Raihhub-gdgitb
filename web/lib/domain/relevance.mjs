@@ -1,10 +1,7 @@
 /**
  * Skor relevansi RaihHub (Hybrid Personalization, 5 parameter).
- * Provenance:
- * - Rumus & bobot: docs/PRD.md §6.2–§6.6.
- * - Normalisasi parameter kosong & format alasan: rekonstruksi REA di
- *   branches/REAahnap/Rea-Linkin/reconstruction/src/domain/opportunityMatcher.mjs.
- * - Prodi & semester memakai aturan; minat, keahlian, pengalaman dibantu embedding (abstrak §6).
+ * - Parameter kosong dinormalisasi agar mahasiswa baru tidak dihukum.
+ * - Prodi & semester memakai aturan; minat, keahlian, pengalaman dibantu embedding.
  */
 import { err, ok } from "./result.mjs";
 
