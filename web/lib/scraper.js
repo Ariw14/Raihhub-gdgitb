@@ -20,7 +20,7 @@ async function call(path, accessToken, body, timeoutMs) {
   }
 }
 
-export const refreshProfileEmbedding = (accessToken) => call("/profile/refresh", accessToken, {}, 15_000);
+export const refreshProfileEmbedding = (accessToken) => call("/profile/refresh", accessToken, {}, 65_000);
 
 export const parseCv = (accessToken, cvPath, { preserveSkills = false } = {}) =>
   call("/cv/parse", accessToken, { cvPath, preserveSkills }, 120_000);

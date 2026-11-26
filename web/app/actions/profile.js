@@ -26,10 +26,23 @@ function revalidateProfile() {
 function scheduleEmbeddingRefresh(accessToken) {
   after(async () => {
     const res = await refreshProfileEmbedding(accessToken);
-    if (!res.ok) {
-      console.error("[Profile] Refresh embedding gagal:", res.error);
+    if (!res.ok || res.value?.embedded !== true) {
+      console.warn("[Profile] Embedding belum diperbarui:", res.ok ? "scraper tidak menyimpan embedding" : res.error);
     }
   });
+}
+
+export async function refreshRecommendations() {
+  const session = await getActionSession();
+  if (!session) return { error: "Sesi berakhir. Silakan masuk lagi." };
+
+  const result = await refreshProfileEmbedding(session.accessToken);
+  if (!result.ok || result.value?.embedded !== true) {
+    return { error: result.ok ? "Analisis profil belum berhasil. Coba lagi." : result.error };
+  }
+
+  revalidateOpportunities();
+  return { notice: "Rekomendasi sudah diperbarui dari profil dan CV yang tersimpan." };
 }
 
 async function validateCvFile(file) {

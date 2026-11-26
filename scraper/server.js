@@ -551,7 +551,13 @@ app.post("/profile/refresh", async (req, res) => {
   const user = await requireUser(req, res);
   if (!user) return;
   try {
-    res.json({ embedded: await refreshProfileEmbedding(user.id) });
+    if (!embeddingsEnabled()) {
+      return res.status(503).json({ error: "Embedding profil belum aktif di scraper." });
+    }
+    if (!(await refreshProfileEmbedding(user.id))) {
+      return res.status(503).json({ error: "Embedding profil belum berhasil dibuat. Coba lagi." });
+    }
+    res.json({ embedded: true });
   } catch (e) {
     console.error("[Profile] Gagal memperbarui embedding:", e);
     res.status(500).json({ error: "Gagal memperbarui embedding profil" });

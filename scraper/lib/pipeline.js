@@ -225,18 +225,33 @@ export function profileText(p) {
     .join(" ");
 }
 
-/** Buat/perbarui embedding profil dari biodata (+ hasil CV bila ada). */
-export async function refreshProfileEmbedding(userId) {
-  const { data: p, error } = await sb.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single();
+async function readEmbeddingProfile(userId) {
+  const { data, error } = await sb.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single();
   if (error) throw error;
-  const [embedding] = await embed([profileText(p)], "query");
-  if (!embedding) return false;
-  // Simpan hanya jika input profil belum berubah sejak proses embedding dimulai.
-  const { data, error: updateError } = await sb.from("profiles").update({ embedding })
+  return data;
+}
+
+async function writeProfileEmbedding(userId, updatedAt, embedding) {
+  const { data, error } = await sb.from("profiles").update({ embedding })
     .eq("id", userId)
-    .eq("updated_at", p.updated_at)
+    .eq("updated_at", updatedAt)
     .select("id")
     .maybeSingle();
-  if (updateError) throw updateError;
+  if (error) throw error;
   return Boolean(data);
+}
+
+/** Buat/perbarui embedding profil dari biodata (+ hasil CV bila ada). */
+export async function refreshProfileEmbedding(userId) {
+  const profile = await readEmbeddingProfile(userId);
+  const text = profileText(profile);
+  const [embedding] = await embed([text], "query");
+  if (!embedding) return false;
+
+  if (await writeProfileEmbedding(userId, profile.updated_at, embedding)) return true;
+
+  // Misalnya notifikasi dibaca ketika Gemini bekerja, tetapi input embedding tetap sama.
+  const latest = await readEmbeddingProfile(userId);
+  if (profileText(latest) !== text) return false;
+  return writeProfileEmbedding(userId, latest.updated_at, embedding);
 }
