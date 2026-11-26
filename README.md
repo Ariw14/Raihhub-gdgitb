@@ -6,7 +6,7 @@ Implementasi PRD [`docs/PRD.md`](../docs/PRD.md), dan abstrak tim. Pola Explore 
 raihhub/
 ├── .env.local        # rahasia, TIDAK ikut git (salinan .env scraper-service)
 ├── .env.example      # daftar variabel
-├── supabase/         # SQL: jalankan berurutan 001 → 004
+├── supabase/         # SQL: jalankan berurutan 001 → 006
 ├── scraper/          # Express: crawling, ekstraksi Gemini, embedding, API CV & profil
 └── web/              # Next.js 16 + Tailwind 4: login, onboarding, Home, Explore, Detail, Saved, Profile
 ```
@@ -28,21 +28,21 @@ raihhub/
 
 Gunakan `npm.cmd` di PowerShell bila `npm.ps1` diblokir.
 
-1. **Database**: buka Supabase → SQL Editor dan jalankan migrasi `supabase/` secara berurutan hingga `005_dashboard_feed.sql`. Untuk database yang sudah memakai migrasi 004, cukup jalankan 005 sebelum menjalankan web versi ini.
+1. **Database**: buka Supabase → SQL Editor dan jalankan migrasi `supabase/` secara berurutan hingga `006_cv_upload_limit.sql`. Untuk database yang sudah ada, jalankan migrasi yang belum diterapkan; 006 menetapkan batas upload di bucket CV menjadi 2 MB.
 2. **Scraper**:
    ```powershell
    cd raihhub/scraper
    npm.cmd install
    npm.cmd start
    ```
-   Default langsung merayap saat start (`RUN_ON_START=true`) dan memakai kuota Gemini. Set `RUN_ON_START=false` di `.env.local` bila hanya butuh API CV/profil.
+   Default langsung merayap saat start (`RUN_ON_START=true`) dan memakai kuota Gemini. Set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false` di `.env.local` bila hanya butuh API CV/profil.
 3. **Web**:
    ```powershell
    cd raihhub/web
    npm.cmd install
    npm.cmd run dev
    ```
-   Buka http://localhost:3000. Upload CV dan embedding profil butuh scraper berjalan (`SCRAPER_URL`, default `http://localhost:5000`); tanpa scraper, skor tetap dihitung dari tag dan aturan.
+   Buka http://localhost:3000. Upload CV dan embedding profil butuh scraper berjalan (`SCRAPER_URL`, default `http://127.0.0.1:5001`); tanpa scraper, skor tetap dihitung dari tag dan aturan.
 
 ### Mengukur perpindahan menu
 

@@ -81,6 +81,8 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
   const formRef = useRef(null);
   const [profile, setProfile] = useState(() => emptyProfile(initial));
   const [locationsText, setLocationsText] = useState(() => (initial?.pref_locations || []).join(", "));
+  const [cvSkillEdits, setCvSkillEdits] = useState(null);
+  const cvSkills = cvSkillEdits ?? (initial?.cv_skills || []).map((name, id) => ({ id, name }));
   const [skillDraft, setSkillDraft] = useState({ name: "", level: "pemula" });
   const [expDraft, setExpDraft] = useState({ kind: "organisasi", title: "", description: "" });
   const [step, setStep] = useState(mode === "edit" ? -1 : 0);
@@ -92,7 +94,10 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
   const visible = (key) => isEdit || STEPS[step]?.key === key;
   const isLast = step === STEPS.length - 1;
   const activeFieldErrors = { ...state?.fieldErrors, ...fieldErrors };
-  const effectiveProfile = mergePendingDrafts(profile, skillDraft, expDraft, locationsText);
+  const effectiveProfile = {
+    ...mergePendingDrafts(profile, skillDraft, expDraft, locationsText),
+    ...(isEdit && cvSkillEdits ? { cv_skills: cvSkillEdits.map(({ name }) => name) } : {}),
+  };
 
   const set = (key) => (value) => {
     setProfile((p) => ({ ...p, [key]: value }));
@@ -369,13 +374,43 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
           draft={skillDraft}
           onDraftChange={setSkillDraft}
         />
+        {isEdit && hasCv && cvSkills.length > 0 && (
+          <fieldset id="keahlian-cv" className="grid scroll-mt-20 gap-2">
+            <legend className="mb-1 text-sm font-medium">Keahlian dari CV</legend>
+            {cvSkills.map(({ id, name }, index) => (
+              <div key={id} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  className="field min-w-0 flex-1"
+                  aria-label={`Keahlian dari CV ${index + 1}`}
+                  maxLength={80}
+                  value={name}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setCvSkillEdits((previous) => (previous ?? cvSkills).map((skill) =>
+                      skill.id === id ? { ...skill, name: value } : skill,
+                    ));
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label={`Hapus keahlian dari CV: ${name || index + 1}`}
+                  className="h-10 rounded-inner border border-line-strong px-3 text-sm text-muted hover:border-err hover:text-err"
+                  onClick={() => setCvSkillEdits((previous) => (previous ?? cvSkills).filter((skill) => skill.id !== id))}
+                >
+                  Hapus
+                </button>
+              </div>
+            ))}
+          </fieldset>
+        )}
         <ExperienceEditor
           experiences={profile.experiences}
           onChange={set("experiences")}
           draft={expDraft}
           onDraftChange={setExpDraft}
         />
-        {!isEdit && <CvInput hasCv={hasCv} />}
+        {!isEdit && <CvInput hasCv={hasCv} optional />}
       </section>
 
       <section hidden={!visible("preferences")} className={sectionClass}>

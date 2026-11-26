@@ -1,6 +1,7 @@
 import Link from "next/link";
 import CvUploadForm from "@/components/CvUploadForm";
 import { requireProfile } from "@/lib/data";
+import { userSkillNames } from "@/lib/domain/relevance.mjs";
 import {
   CATEGORY_LABELS,
   COMPENSATION_LABELS,
@@ -36,6 +37,8 @@ function Section({ title, children }) {
 export default async function ProfilePage({ searchParams }) {
   const { saved, notice } = await searchParams;
   const { session, profile: p } = await requireProfile("/profile");
+  const manualSkills = new Set(userSkillNames({ skills: p.skills }));
+  const cvSkills = userSkillNames(p).filter((skill) => !manualSkills.has(skill));
 
   return (
     <>
@@ -75,11 +78,20 @@ export default async function ProfilePage({ searchParams }) {
         </Section>
 
         <Section title="Keahlian & pengalaman">
-          <p className="mb-2 text-sm">
-            {p.skills?.length
-              ? p.skills.map((s) => `${s.name} (${SKILL_LEVELS[s.level] || s.level})`).join(", ")
-              : "Belum ada keahlian."}
-          </p>
+          {p.skills?.length > 0 && (
+            <p className="mb-2 text-sm">
+              {p.skills.map((skill) => typeof skill === "string" ? skill : `${skill.name} (${SKILL_LEVELS[skill.level] || skill.level})`).join(", ")}
+            </p>
+          )}
+          {cvSkills.length > 0 && (
+            <p className="mb-2 text-sm">
+              <span className="text-muted">Dari CV</span> · {join(cvSkills)}{" "}
+              <Link href="/profile/edit#keahlian-cv" className="text-accent hover:underline">
+                Edit keahlian CV
+              </Link>
+            </p>
+          )}
+          {!manualSkills.size && !cvSkills.length && <p className="mb-2 text-sm text-muted">Belum ada keahlian.</p>}
           {p.experiences?.length > 0 && (
             <ul className="divide-y divide-line border-y border-line text-sm">
               {p.experiences.map((e, i) => (
@@ -105,7 +117,14 @@ export default async function ProfilePage({ searchParams }) {
         <Section title="CV">
           {p.cv_path ? (
             <div className="mb-4 text-sm">
-              <p className="mb-1">Keahlian dari CV: {join(p.cv_skills)}</p>
+              <a
+                href="/profile/cv"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mb-2 inline-flex font-semibold text-accent hover:underline"
+              >
+                Lihat CV (PDF)
+              </a>
               {p.cv_summary && <p className="text-muted">{p.cv_summary}</p>}
             </div>
           ) : (

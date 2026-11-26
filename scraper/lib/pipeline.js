@@ -160,7 +160,7 @@ export async function logRun(startedAt, stats, note) {
 }
 
 /** Parse CV milik user lalu perbarui profil + embedding profil. */
-export async function processCv(userId, cvPath) {
+export async function processCv(userId, cvPath, { preserveSkills = false } = {}) {
   if (!cvPath.startsWith(`${userId}/`)) throw new Error("cv_path harus berada di folder milik user");
 
   const { data: file, error: dlErr } = await sb.storage.from("cv").download(cvPath);
@@ -171,7 +171,12 @@ export async function processCv(userId, cvPath) {
   const cvSkills = [...new Set(cv.skills.map((s) => s.toLowerCase().trim()))];
   const { error } = await sb
     .from("profiles")
-    .update({ cv_path: cvPath, cv_skills: cvSkills, cv_domains: cv.domains, cv_summary: cv.summary })
+    .update({
+      cv_path: cvPath,
+      ...(preserveSkills ? {} : { cv_skills: cvSkills }),
+      cv_domains: cv.domains,
+      cv_summary: cv.summary,
+    })
     .eq("id", userId);
   if (error) throw error;
 

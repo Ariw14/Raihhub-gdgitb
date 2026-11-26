@@ -25,7 +25,7 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 // ---------- Konfigurasi (bisa diubah lewat environment variable) ----------
 // Batas total halaman relevan per siklus (semua sumber) & per sumber bawaan
@@ -490,7 +490,7 @@ app.post("/cv/parse", async (req, res) => {
   if (!user) return;
   const cvPath = req.body?.cvPath || `${user.id}/cv.pdf`;
   try {
-    const cv = await processCv(user.id, cvPath);
+    const cv = await processCv(user.id, cvPath, { preserveSkills: req.body?.preserveSkills === true });
     if (!cv) return res.status(422).json({ error: "CV tidak dapat diproses" });
     res.json(cv);
   } catch (e) {
@@ -558,7 +558,7 @@ app.get("/run", (req, res) => {
   res.json({ message: "Crawler dimulai" });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, process.env.SCRAPER_HOST || "0.0.0.0", () => {
   console.log(`Server: http://localhost:${PORT}`);
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY)
     console.log("[Config] SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY belum diisi di raihhub/.env.local");
@@ -567,5 +567,7 @@ app.listen(PORT, () => {
   console.log(`[Cron] Jadwal "${CRON_SCHEDULE}" (Asia/Jakarta), model ${MODEL.join(" → ")}`);
 
   if (process.env.RUN_ON_START !== "false") runCycle();
-  cron.schedule(CRON_SCHEDULE, runCycle, { timezone: "Asia/Jakarta" });
+  if (process.env.SCRAPER_CRON_ENABLED !== "false") {
+    cron.schedule(CRON_SCHEDULE, runCycle, { timezone: "Asia/Jakarta" });
+  }
 });
