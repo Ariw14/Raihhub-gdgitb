@@ -38,7 +38,10 @@ function decorate(opp, profile, saved, today) {
     ...opp,
     deadlineStatus: deadlineStatus(opp, today),
     saved: saved.ids.has(opp.id),
-    match: scoreOpportunity(profile, opp, { domainLabels: DOMAIN_LABELS, savedDomainCounts: saved.counts }),
+    savedStatus: saved.ids.has(opp.id) ? saved.statuses?.[opp.id] || "ingin_dilamar" : null,
+    // Menyimpan peluang tidak memengaruhi skor (keputusan produk 2026-11-27): sinyal bookmark
+    // tidak dikirim, jadi activityBoost = 0 dan persentase stabil saat tombol Simpan diklik.
+    match: scoreOpportunity(profile, opp, { domainLabels: DOMAIN_LABELS }),
     openUrl: opp.official_url || opp.source_url || opp.registration_url,
   };
 }
@@ -75,13 +78,32 @@ export async function getDashboardFeed(nextPath, { state, selectedId, savedOnly 
   if (profile.id !== session.user.id) throw new Error("Profil tidak cocok dengan sesi.");
 
   const today = todayInJakarta();
-  const saved = { ids: new Set(data.saved_ids || []), counts: data.saved_domains || {} };
+  const saved = {
+    ids: new Set(data.saved_ids || []),
+    counts: data.saved_domains || {},
+    statuses: data.saved_statuses || {},
+  };
+  const features = {
+    bookmarkStatus: "saved_statuses" in data,
+    notifications: "notifications_seen_at" in profile,
+  };
   const rawItems = Array.isArray(data.items) ? data.items : [];
   const rows = state ? filterOpportunities(rawItems, state, today) : rawItems;
   const selected = data.selected ? decorate(data.selected, profile, saved, today) : null;
   const items = rows.map((o) => decorate(o, profile, saved, today));
   const totalActive = typeof data.total_active === "number" ? data.total_active : items.length;
-  return { session, profile, today, selected, items, totalActive };
+  return { session, profile, today, features, selected, items, totalActive };
+}
+
+export async function markNotificationsSeen(accessToken, userId) {
+  await userClient(accessToken)
+    .from("profiles")
+    .update({ notifications_seen_at: new Date().toISOString() })
+    .eq("id", userId)
+    .then(
+      () => {},
+      () => {},
+    );
 }
 
 export async function logView(accessToken, userId, opportunityId) {

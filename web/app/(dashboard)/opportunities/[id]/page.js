@@ -21,12 +21,10 @@ export default async function OpportunityPage({ params }) {
 
   return (
     <>
-      <div className="max-w-3xl">
-        <Link href="/explore" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
-          <ArrowLeftIcon width={16} height={16} /> Explore
-        </Link>
-        <OpportunityDetail opp={opp} today={today} />
-      </div>
+      <Link href="/explore" className="btn btn-quiet -ml-3 mb-4 px-3">
+        <ArrowLeftIcon width={16} height={16} /> Jelajah
+      </Link>
+      <OpportunityDetail opp={opp} today={today} />
     </>
   );
 }

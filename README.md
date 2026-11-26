@@ -6,7 +6,7 @@ Implementasi PRD [`docs/PRD.md`](../docs/PRD.md), dan abstrak tim. Pola Explore 
 raihhub/
 ├── .env.local        # rahasia, TIDAK ikut git (salinan .env scraper-service)
 ├── .env.example      # daftar variabel
-├── supabase/         # SQL: jalankan berurutan 001 → 008
+├── supabase/         # SQL: jalankan berurutan 001 → 009
 ├── scraper/          # Express: crawling, ekstraksi Gemini, embedding, API CV & profil
 └── web/              # Next.js 16 + Tailwind 4: login, onboarding, Home, Explore, Detail, Saved, Profile
 ```
@@ -28,7 +28,7 @@ raihhub/
 
 Gunakan `npm.cmd` di PowerShell bila `npm.ps1` diblokir.
 
-1. **Database**: buka Supabase → SQL Editor dan jalankan migrasi `supabase/` secara berurutan hingga `008_feed_filtering_and_levels.sql`. Untuk database yang sudah ada, jalankan migrasi yang belum diterapkan (`006` batas CV 2 MB, `007` hardening RLS/RPC & WIB, `008` pushdown filter Explore & `eligible_levels`).
+1. **Database**: buka Supabase → SQL Editor dan jalankan migrasi `supabase/` secara berurutan hingga `009_feed_filtering_and_levels.sql`. Untuk database yang sudah ada, jalankan migrasi yang belum diterapkan (`006` batas CV 2 MB, `007` status bookmark & notifikasi, `008` hardening RLS/RPC & WIB, `009` pushdown filter Explore & `eligible_levels`).
 2. **Scraper**:
    ```powershell
    cd raihhub/scraper

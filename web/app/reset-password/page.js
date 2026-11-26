@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { INVALID_RESET_LINK, RESET_PATH, recoveryCookieName } from "@/lib/recovery";
 
-export const metadata = { title: "Reset Password" };
+export const metadata = { title: "Atur ulang kata sandi" };
 
 export default async function ResetPasswordPage({ searchParams }) {
   const { token_hash, flow } = await searchParams;
@@ -14,7 +14,7 @@ export default async function ResetPasswordPage({ searchParams }) {
 
   return (
     <AuthLayout
-      title="Reset Password"
+      title="Atur ulang kata sandi"
       subtitle="Buat kata sandi baru untuk akun RaihHub kamu."
     >
       {hasRecoverySession ? (
@@ -43,7 +43,7 @@ export default async function ResetPasswordPage({ searchParams }) {
 
           <Link
             href="/login/forgot-password"
-            className="text-sm text-accent"
+            className="text-sm font-semibold text-accent hover:underline"
           >
             Minta link reset baru
           </Link>

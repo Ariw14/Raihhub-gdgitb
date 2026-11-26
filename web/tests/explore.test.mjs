@@ -85,3 +85,16 @@ test("paginate: 25 per batch, tombol Muat lebih banyak bila masih ada", () => {
   assert.equal(paginate(many, 3).items.length, 60);
   assert.equal(paginate(many, 3).hasMore, false);
 });
+
+test("v2: filter jenjang aditif — kosong berarti terbuka untuk semua jenjang", () => {
+  const list = [
+    { id: "s1", eligible_levels: ["S1"], deadline: null },
+    { id: "s2", eligible_levels: ["S2"], deadline: null },
+    { id: "all", eligible_levels: [], deadline: null },
+  ];
+  const state = parseExploreState({ level: "S1" });
+  assert.equal(state.level, "S1");
+  assert.equal(parseExploreState({ level: "SMA" }).level, "");
+  assert.deepEqual(filterOpportunities(list, state, TODAY).map((o) => o.id), ["s1", "all"]);
+  assert.equal(toExploreQuery(state), "?level=S1");
+});

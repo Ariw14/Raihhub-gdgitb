@@ -64,7 +64,7 @@ export default function ExperienceEditor({ experiences, onChange, draft, onDraft
         <button
           type="button"
           onClick={add}
-          className="inline-flex h-9 items-center gap-1 rounded-inner border border-line-strong px-3 text-sm hover:border-accent hover:text-accent"
+          className="btn btn-secondary gap-1 px-3"
         >
           <PlusIcon width={16} height={16} /> Tambah pengalaman
         </button>
@@ -84,7 +84,7 @@ export default function ExperienceEditor({ experiences, onChange, draft, onDraft
                 type="button"
                 aria-label={`Hapus ${e.title}`}
                 onClick={() => onChange(experiences.filter((_, j) => j !== i))}
-                className="grid h-7 w-7 place-items-center rounded-full text-muted hover:bg-surface hover:text-err"
+                className="btn btn-quiet btn-icon rounded-full hover:text-err"
               >
                 <XIcon width={14} height={14} />
               </button>

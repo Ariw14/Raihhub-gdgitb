@@ -35,7 +35,7 @@ export default function ResetPasswordForm({ flow }) {
       <input type="hidden" name="flow" value={flow} />
       <label className="grid gap-1.5 text-sm font-medium">
         <span>
-          Kata sandi baru <span className="text-red-500">*</span>
+          Kata sandi baru <span className="text-err">*</span>
         </span>
 
         <input
@@ -54,7 +54,7 @@ export default function ResetPasswordForm({ flow }) {
 
       <label className="grid gap-1.5 text-sm font-medium">
         <span>
-          Konfirmasi kata sandi <span className="text-red-500">*</span>
+          Konfirmasi kata sandi <span className="text-err">*</span>
         </span>
 
         <input
@@ -82,7 +82,7 @@ export default function ResetPasswordForm({ flow }) {
 
       <Link
         href="/login"
-        className="text-center text-sm text-accent hover:underline"
+        className="text-center text-sm font-semibold text-accent hover:underline"
       >
         Kembali ke halaman masuk
       </Link>

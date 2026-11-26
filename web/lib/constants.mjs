@@ -54,9 +54,15 @@ export const COMPENSATION_LABELS = Object.freeze({
 export const SCOPE_LABELS = Object.freeze({ nasional: "Nasional", internasional: "Internasional" });
 
 export const STATUS_LABELS = Object.freeze({
-  active: "Active",
-  closing_soon: "Closing Soon",
-  expired: "Expired",
+  active: "Dibuka",
+  closing_soon: "Segera tutup",
+  expired: "Ditutup",
+});
+
+export const BOOKMARK_STATUS_LABELS = Object.freeze({
+  ingin_dilamar: "Ingin dilamar",
+  sudah_dilamar: "Sudah dilamar",
+  favorit: "Favorit",
 });
 
 export const PARAMETER_LABELS = Object.freeze({

@@ -1,13 +1,9 @@
-/**
- * State Explore di URL, filter, urutan, dan paginasi bertahap.
- * Provenance: pola UrlManager + batas muat 25/batch LinkedIn Jobs
- * (docs/REA-LINKEDIN-INTEGRATION.md §3.3–3.4, §5.2), disesuaikan ke PRD §4.1.4.
- */
 import { deadlineStatus, daysUntil } from "./deadline.mjs";
 
 export const PAGE_SIZE = 25;
 export const CATEGORIES = ["beasiswa", "magang", "lomba"];
-export const LEVELS = ["D3", "D4", "S1", "S2", "S3"];
+export const EDUCATION_LEVELS = ["D3", "D4", "S1", "S2", "S3"];
+export const LEVELS = EDUCATION_LEVELS;
 export const SORTS = ["relevance", "deadline", "newest"];
 export const WORK_SYSTEMS = ["remote", "onsite", "hybrid"];
 export const COMPENSATIONS = ["berbayar", "tidak_berbayar", "pendanaan_penuh", "pendanaan_sebagian", "hadiah"];
@@ -16,7 +12,6 @@ export const DEADLINE_WINDOWS = { "7": 7, "30": 30, "90": 90 };
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 
-/** Normalisasi searchParams sekali di boundary. Nilai tidak dikenal dibuang. */
 export function parseExploreState(searchParams = {}) {
   const get = (k) => {
     const v = first(searchParams[k]);
@@ -30,7 +25,7 @@ export function parseExploreState(searchParams = {}) {
     q: get("q").slice(0, 100),
     category: pick(get("category"), CATEGORIES, ""),
     domain: get("domain").slice(0, 40),
-    level: pick(get("level").toUpperCase(), LEVELS, ""),
+    level: pick(get("level").toUpperCase(), EDUCATION_LEVELS, ""),
     semester: Number.isInteger(semester) && semester >= 1 && semester <= 14 ? semester : null,
     location: get("location").slice(0, 60),
     workSystem: pick(get("workSystem"), WORK_SYSTEMS, ""),
@@ -49,7 +44,7 @@ export function toExploreQuery(state, overrides = {}) {
   }
   const defaults = parseExploreState({ mode: next.mode });
   const params = new URLSearchParams();
-  for (const key of ["mode", "q", "category", "domain", "level", "semester", "location", "workSystem", "compensation", "deadline", "sort", "page"]) {
+  for (const key of ["mode", "q", "category", "domain", "semester", "location", "workSystem", "compensation", "deadline", "level", "sort", "page"]) {
     const value = next[key];
     if (value === null || value === undefined || value === "") continue;
     if (key === "mode" && value === "for-you") continue;

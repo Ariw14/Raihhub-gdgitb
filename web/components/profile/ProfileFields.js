@@ -45,7 +45,7 @@ export function Chips({ legend, options, value, onChange, hint, error, required 
               type="button"
               aria-pressed={on}
               onClick={() => toggle(o.value)}
-              className={`h-8 rounded-full border px-3 text-sm transition-colors ${
+              className={`min-h-tap rounded-full border px-3.5 text-sm transition-colors ${
                 on ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line-strong hover:border-accent"
               }`}
             >

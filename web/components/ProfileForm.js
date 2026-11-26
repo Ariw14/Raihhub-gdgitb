@@ -19,7 +19,6 @@ import ExperienceEditor from "./profile/ExperienceEditor";
 import CvInput from "./profile/CvInput";
 
 const STEPS = [
-  { key: "intro", title: "Kenalan dulu" },
   { key: "basic", title: "Profil akademik" },
   { key: "interests", title: "Minat & tujuan" },
   { key: "skills", title: "Keahlian & pengalaman" },
@@ -217,15 +216,17 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
           <p className="text-xs font-medium text-muted sm:hidden">
             Langkah <span className="tabular">{step + 1}</span> dari <span className="tabular">{STEPS.length}</span> · {STEPS[step].title}
           </p>
-          <ol className="grid grid-cols-5 gap-1.5" aria-label="Langkah onboarding">
+          <ol className="grid grid-cols-4 gap-1.5" aria-label="Langkah onboarding">
             {STEPS.map((s, i) => (
               <li key={s.key} aria-current={i === step ? "step" : undefined}>
                 <button
                   type="button"
                   onClick={() => goToStep(i)}
-                  className="group w-full text-left"
+                  className="group w-full py-2 text-left"
                 >
-                  <span className={`block h-1.5 rounded-full transition-colors ${i <= step ? "bg-accent" : "bg-line group-hover:bg-line-strong"}`} />
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-track">
+                    <span className={`block h-full origin-left bg-accent transition-transform duration-200 ${i <= step ? "scale-x-100" : "scale-x-0"}`} />
+                  </span>
                   <span className={`mt-1 hidden text-xs sm:block ${i === step ? "font-semibold text-ink" : "text-muted group-hover:text-ink"}`}>
                     {s.title}
                   </span>
@@ -236,20 +237,8 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
         </div>
       )}
 
-      <section hidden={!(!isEdit && step === 0)} className="grid gap-3">
-        <h2 className="text-xl font-semibold">Profil singkat, rekomendasi langsung muncul</h2>
-        <p className="max-w-[60ch] text-muted">
-          RaihHub memakai prodi, semester, minat, keahlian, dan pengalaman untuk mengurutkan beasiswa, magang, dan
-          kompetisi. Data yang belum kamu isi tidak dihitung nol, jadi mahasiswa baru tetap mendapat urutan yang adil.
-        </p>
-        <p className="max-w-[60ch] text-sm text-muted">
-          Skor hanya menentukan urutan. Kamu tetap bisa membuka semua peluang di mode Semua Peluang, dan profil bisa
-          diubah kapan saja.
-        </p>
-      </section>
-
       <section hidden={!visible("basic")} className={sectionClass}>
-        <h2 className="text-lg font-semibold">Profil akademik</h2>
+        <h2 className="text-heading font-semibold">Profil akademik</h2>
         <Field label="Nama lengkap" required error={activeFieldErrors.full_name}>
           <input
             name="full_name"
@@ -337,7 +326,7 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
       </section>
 
       <section hidden={!visible("interests")} className={sectionClass}>
-        <h2 className="text-lg font-semibold">Minat & tujuan</h2>
+        <h2 className="text-heading font-semibold">Minat & tujuan</h2>
         <Chips
           legend="Bidang yang diminati"
           options={INTEREST_OPTIONS}
@@ -367,7 +356,7 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
       </section>
 
       <section hidden={!visible("skills")} className={sectionClass}>
-        <h2 className="text-lg font-semibold">Keahlian & pengalaman</h2>
+        <h2 className="text-heading font-semibold">Keahlian & pengalaman</h2>
         <SkillsEditor
           skills={profile.skills}
           onChange={set("skills")}
@@ -414,7 +403,7 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
       </section>
 
       <section hidden={!visible("preferences")} className={sectionClass}>
-        <h2 className="text-lg font-semibold">Preferensi</h2>
+        <h2 className="text-heading font-semibold">Preferensi</h2>
         <Field label="Lokasi yang diminati" hint="Pisahkan dengan koma, mis. Bandung, Jakarta, Online">
           <input
             name="pref_locations"
@@ -453,12 +442,18 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
         {stepError || state?.error}
       </p>
 
-      <div className="flex items-center gap-3">
+      <div
+        className={
+          isEdit
+            ? "sticky bottom-[calc(4rem+var(--safe-bottom))] z-10 -mx-gutter flex items-center gap-3 border-t border-line bg-page/95 px-gutter py-3 md:bottom-0"
+            : "flex items-center gap-3"
+        }
+      >
         {!isEdit && step > 0 && (
           <button
             type="button"
             onClick={() => goToStep(step - 1)}
-            className="h-10 rounded-inner border border-line-strong px-5 text-sm hover:border-accent hover:text-accent"
+            className="btn btn-secondary"
           >
             Kembali
           </button>
@@ -469,9 +464,9 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
           <button
             type="button"
             onClick={next}
-            className="h-10 rounded-inner bg-accent px-5 text-sm font-semibold text-page hover:bg-accent-hover"
+            className="btn btn-primary"
           >
-            {step === 0 ? "Mulai isi profil" : "Lanjut"}
+            Lanjut
           </button>
         )}
       </div>

@@ -153,6 +153,16 @@ async function searchBrave(q) {
 // Matikan dengan FREE_SEARCH=off. Kalau diblokir/gagal, sistem tetap jalan dengan sumber bawaan.
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+const DISCOVERY_TLS_ERRORS = new Set([
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+]);
+
 async function searchFree(q) {
   const { data } = await axios.get("https://html.duckduckgo.com/html/", {
     params: { q, kl: "id-id" },
@@ -204,8 +214,13 @@ async function discover() {
           found++;
         }
       } catch (e) {
+        const code = e.code || e.cause?.code;
+        if (search === searchFree && DISCOVERY_TLS_ERRORS.has(code)) {
+          console.warn(`\n[Discovery] Sertifikat ${name} ditolak (${code}). Lanjut dengan sumber yang sudah tersedia.`);
+          return interleave(sources);
+        }
         failures++;
-        console.log(`\n[Discovery] ${name} gagal "${q}": ${e.response?.status || e.code || e.message}`);
+        console.log(`\n[Discovery] ${name} gagal "${q}": ${e.response?.status || code || e.message}`);
         if (failures >= 2 && found === 0) break; // kemungkinan diblokir → jangan dipaksa
       }
       await sleep(search === searchFree ? 3000 : 500);
@@ -348,6 +363,7 @@ async function runCycle() {
   const startedAt = new Date().toISOString();
   const stats = newStats();
   let note = null;
+  let summary = null;
 
   try {
     const sources = await discover();
@@ -378,10 +394,11 @@ async function runCycle() {
     }
 
     const expired = await expireOld().catch((e) => {
-      console.log(`\n[DB] Gagal expire: ${e.message}`);
-      return 0;
+      stats.errors++;
+      console.warn(`\n[DB] Gagal menandai peluang kedaluwarsa: ${e.message}`);
+      return null;
     });
-    note = `expired=${expired}`;
+    note = expired === null ? "expire_failed" : `expired=${expired}`;
     lastStats = stats;
 
     lastResults = results;
@@ -397,20 +414,24 @@ async function runCycle() {
     fs.writeFileSync(path.join(__dirname, "results.txt"), text, "utf-8");
     fs.writeFileSync(path.join(__dirname, "results.json"), JSON.stringify(results, null, 2), "utf-8");
 
-    if (results.length)
-      spinner.succeed(
-        `Selesai: ${results.length} data (results.txt & results.json). ` +
-          `AI: ${stats.extracted} tersimpan, ${stats.skipped} dilewati, ${stats.errors} error.`,
-      );
-    else
-      spinner.warn(
-        "Tidak ada data. Cek blokir/rate-limit, atau tambahkan API key pencarian.",
-      );
+    summary = `${results.length} hasil crawl. ${stats.extracted} tersimpan di Supabase, ${stats.skipped} dilewati, ${stats.errors} error.`;
   } catch (e) {
     note = `fatal: ${e.message}`;
     spinner.fail(`Error: ${e.message}`);
   } finally {
-    await logRun(startedAt, stats, note).catch(() => {});
+    const logged = await logRun(startedAt, stats, note).then(
+      () => true,
+      (error) => {
+        console.warn(`\n[DB] Gagal mencatat scrape_runs: ${error.message}`);
+        return false;
+      },
+    );
+    if (summary) {
+      if (!logged) spinner.warn(`Selesai sebagian: ${summary} Riwayat siklus gagal ditulis.`);
+      else if (stats.errors) spinner.warn(`Selesai sebagian: ${summary}`);
+      else if (!lastResults.length) spinner.warn("Tidak ada hasil crawl.");
+      else spinner.succeed(`Selesai: ${summary}`);
+    }
     running = false;
   }
 }

@@ -25,11 +25,12 @@ as $$
   ), viewer as materialized (
     select p.id, p.full_name, p.level, p.major, p.semester, p.interests, p.skills, p.experiences,
            p.preferred_categories, p.pref_locations, p.pref_work_systems, p.pref_compensation,
-           p.pref_scope, p.cv_skills, p.cv_domains, p.cv_summary, p.embedding
+           p.pref_scope, p.cv_skills, p.cv_domains, p.cv_summary, p.embedding,
+           p.notifications_seen_at
     from public.profiles p
     where p.id = auth.uid() and p.onboarded_at is not null
   ), saved as materialized (
-    select b.opportunity_id, b.created_at, o.domains
+    select b.opportunity_id, b.created_at, b.status, o.domains
     from public.bookmarks b
     join viewer v on v.id = b.user_id
     join public.opportunities o on o.id = b.opportunity_id
@@ -88,7 +89,7 @@ as $$
     select f.ordered_at, o.id, o.title, o.category, o.organizer, o.deadline, o.domains, o.tags,
            o.eligible_levels, o.eligible_majors, o.is_general, o.min_semester, o.max_semester,
            o.experience_expected, o.location, o.work_system, o.compensation, o.scope,
-           o.summary, o.status, o.updated_at,
+           o.summary, o.status, o.updated_at, o.scraped_at,
            case
              when o.embedding is not null and v.embedding is not null
                then round((1 - (o.embedding <=> v.embedding))::numeric, 4)
@@ -117,6 +118,7 @@ as $$
       where p_selected_id is not null
     ),
     'saved_ids', coalesce((select jsonb_agg(opportunity_id) from saved), '[]'::jsonb),
+    'saved_statuses', coalesce((select jsonb_object_agg(opportunity_id, status) from saved), '{}'::jsonb),
     'saved_domains', coalesce((select jsonb_object_agg(domain, hits) from domain_counts), '{}'::jsonb)
   );
 $$;

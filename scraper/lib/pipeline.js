@@ -150,7 +150,7 @@ export async function logRun(startedAt, stats, note) {
     reasons: stats.reasons,
     note,
   });
-  if (error) console.log(`\n[DB] Gagal mencatat scrape_runs: ${error.message}`);
+  if (error) throw error;
 }
 
 export async function processCv(userId, cvPath, { preserveSkills = false } = {}) {
