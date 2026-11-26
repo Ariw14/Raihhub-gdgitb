@@ -38,7 +38,10 @@ function decorate(opp, profile, saved, today) {
     ...opp,
     deadlineStatus: deadlineStatus(opp, today),
     saved: saved.ids.has(opp.id),
-    match: scoreOpportunity(profile, opp, { domainLabels: DOMAIN_LABELS, savedDomainCounts: saved.counts }),
+    savedStatus: saved.ids.has(opp.id) ? saved.statuses?.[opp.id] || "ingin_dilamar" : null,
+    // Menyimpan peluang tidak memengaruhi skor (keputusan produk 2026-11-27): sinyal bookmark
+    // tidak dikirim, jadi activityBoost = 0 dan persentase stabil saat tombol Simpan diklik.
+    match: scoreOpportunity(profile, opp, { domainLabels: DOMAIN_LABELS }),
     openUrl: opp.official_url || opp.source_url || opp.registration_url,
   };
 }
@@ -61,10 +64,24 @@ export async function getDashboardFeed(nextPath, { state, selectedId, savedOnly 
   if (profile.id !== session.user.id) throw new Error("Profil tidak cocok dengan sesi.");
 
   const today = todayInJakarta();
-  const saved = { ids: new Set(data.saved_ids), counts: data.saved_domains };
+  const saved = { ids: new Set(data.saved_ids), counts: data.saved_domains, statuses: data.saved_statuses };
+  // Migrasi 006 belum dijalankan → fitur status/notifikasi disembunyikan, bukan error.
+  const features = { bookmarkStatus: "saved_statuses" in data, notifications: "notifications_seen_at" in profile };
   const rows = state ? filterOpportunities(data.items, state, today) : data.items;
   const selected = data.selected ? decorate(data.selected, profile, saved, today) : null;
-  return { session, profile, today, selected, items: rows.map((o) => decorate(o, profile, saved, today)) };
+  return { session, profile, today, features, selected, items: rows.map((o) => decorate(o, profile, saved, today)) };
+}
+
+/** Tandai notifikasi terbaca (migrasi 006). Gagal diam-diam: tidak boleh memblokir render. */
+export async function markNotificationsSeen(accessToken, userId) {
+  await userClient(accessToken)
+    .from("profiles")
+    .update({ notifications_seen_at: new Date().toISOString() })
+    .eq("id", userId)
+    .then(
+      () => {},
+      () => {},
+    );
 }
 
 export async function logView(accessToken, userId, opportunityId) {

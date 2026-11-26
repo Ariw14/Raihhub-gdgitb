@@ -6,7 +6,8 @@ import { MoonIcon, SunIcon } from "./Icons";
 export default function ThemeToggle() {
   function toggleTheme() {
     const root = document.documentElement;
-    const theme = root.dataset.theme === "dark" ? "light" : "dark";
+    const current = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const theme = current === "dark" ? "light" : "dark";
     root.dataset.theme = theme;
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme);
@@ -19,7 +20,7 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={toggleTheme}
-      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-inner border border-line text-ink hover:border-line-strong hover:bg-surface"
+      className="btn btn-quiet btn-icon"
     >
       <span className="theme-action-dark">
         <MoonIcon />

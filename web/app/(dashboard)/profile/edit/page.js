@@ -10,10 +10,10 @@ export default async function EditProfilePage() {
   return (
     <>
       <div className="max-w-2xl">
-        <Link href="/profile" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+        <Link href="/profile" className="btn btn-quiet -ml-3 mb-3 px-3">
           <ArrowLeftIcon width={16} height={16} /> Profil
         </Link>
-        <h1 className="mb-2 text-2xl font-semibold">Edit profil</h1>
+        <h1 className="mb-2 text-title font-semibold">Edit profil</h1>
         <ProfileForm initial={profile} mode="edit" hasCv={Boolean(profile.cv_path)} />
       </div>
     </>

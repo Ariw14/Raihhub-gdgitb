@@ -19,6 +19,14 @@ export const metadata = {
   description: "Temukan beasiswa, magang, dan kompetisi yang sesuai dengan profil kamu.",
 };
 
+export const viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f3" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1318" },
+  ],
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="id" className={`${jakarta.variable} ${jetbrains.variable}`} suppressHydrationWarning>

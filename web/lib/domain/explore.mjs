@@ -11,6 +11,8 @@ export const SORTS = ["relevance", "deadline", "newest"];
 export const WORK_SYSTEMS = ["remote", "onsite", "hybrid"];
 export const COMPENSATIONS = ["berbayar", "tidak_berbayar", "pendanaan_penuh", "pendanaan_sebagian", "hadiah"];
 export const DEADLINE_WINDOWS = { "7": 7, "30": 30, "90": 90 };
+// Aditif (v2): filter jenjang. eligible_levels kosong = terbuka untuk semua jenjang.
+export const EDUCATION_LEVELS = ["D3", "D4", "S1", "S2", "S3"];
 
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 const first = (v) => (Array.isArray(v) ? v[0] : v);
@@ -34,6 +36,7 @@ export function parseExploreState(searchParams = {}) {
     workSystem: pick(get("workSystem"), WORK_SYSTEMS, ""),
     compensation: pick(get("compensation"), COMPENSATIONS, ""),
     deadline: Object.hasOwn(DEADLINE_WINDOWS, get("deadline")) ? get("deadline") : "",
+    level: pick(get("level"), EDUCATION_LEVELS, ""),
     sort: pick(get("sort"), SORTS, mode === "all" ? "newest" : "relevance"),
     page: Number.isInteger(page) && page >= 1 ? Math.min(page, 40) : 1,
   };
@@ -47,7 +50,7 @@ export function toExploreQuery(state, overrides = {}) {
   }
   const defaults = parseExploreState({ mode: next.mode });
   const params = new URLSearchParams();
-  for (const key of ["mode", "q", "category", "domain", "semester", "location", "workSystem", "compensation", "deadline", "sort", "page"]) {
+  for (const key of ["mode", "q", "category", "domain", "semester", "location", "workSystem", "compensation", "deadline", "level", "sort", "page"]) {
     const value = next[key];
     if (value === null || value === undefined || value === "") continue;
     if (key === "mode" && value === "for-you") continue;
@@ -83,6 +86,7 @@ export function filterOpportunities(list, state, today) {
     if (state.location && !norm(o.location).includes(norm(state.location))) return false;
     if (state.workSystem && o.work_system !== state.workSystem) return false;
     if (state.compensation && o.compensation !== state.compensation) return false;
+    if (state.level && o.eligible_levels?.length && !o.eligible_levels.includes(state.level)) return false;
     if (state.deadline) {
       const days = daysUntil(o.deadline, today);
       if (days === null || days < 0 || days > DEADLINE_WINDOWS[state.deadline]) return false;

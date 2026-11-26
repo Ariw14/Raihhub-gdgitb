@@ -30,7 +30,7 @@ export default function ForgotPasswordForm() {
     <form action={action} className="grid gap-4">
       <label className="grid gap-1.5 text-sm font-medium">
         <span>
-          Email <span className="text-red-500">*</span>
+          Email <span className="text-err">*</span>
         </span>
 
         <input
@@ -58,7 +58,7 @@ export default function ForgotPasswordForm() {
 
       <Link
         href="/login"
-        className="text-center text-sm text-accent hover:underline"
+        className="text-center text-sm font-semibold text-accent hover:underline"
       >
         Kembali ke halaman masuk
       </Link>

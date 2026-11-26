@@ -1,46 +1,88 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { BookmarkIcon, CompassIcon, HomeIcon, UserIcon } from "./Icons";
-import LinkPending from "./LinkPending";
+import Spinner from "./Spinner";
 
 const NAV = [
-  { key: "home", label: "Home", Icon: HomeIcon },
-  { key: "explore", label: "Explore", Icon: CompassIcon },
-  { key: "saved", label: "Saved", Icon: BookmarkIcon },
-  { key: "profile", label: "Profile", Icon: UserIcon },
+  { key: "home", label: "Beranda", Icon: HomeIcon },
+  { key: "explore", label: "Jelajah", Icon: CompassIcon },
+  { key: "saved", label: "Tersimpan", Icon: BookmarkIcon },
+  { key: "profile", label: "Profil", Icon: UserIcon },
 ];
+
+/** Ikon diganti spinner saat navigasi tertunda: ukuran sama → tanpa pergeseran, tanpa menimpa label. */
+function NavIcon({ Icon, size, filled }) {
+  const { pending } = useLinkStatus();
+  if (pending) {
+    return (
+      <span role="status" className="grid place-items-center" style={{ width: size, height: size }}>
+        <Spinner className="size-3.5" />
+        <span className="sr-only">Memuat halaman…</span>
+      </span>
+    );
+  }
+  return <Icon width={size} height={size} filled={filled} />;
+}
 
 export default function AppNavigation({ mobile = false }) {
   const section = usePathname().split("/")[1];
   const active = section === "opportunities" ? "explore" : section;
 
+  if (mobile) {
+    return (
+      <nav
+        aria-label="Navigasi utama"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-page pb-safe md:hidden"
+      >
+        {NAV.map(({ key, label, Icon }) => {
+          const current = active === key;
+          return (
+            <Link
+              key={key}
+              href={`/${key}`}
+              aria-current={current ? "page" : undefined}
+              className={`relative flex h-16 flex-col items-center justify-center gap-1 text-xs transition-colors ${
+                current ? "font-semibold text-accent" : "text-muted"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`absolute inset-x-5 top-0 h-0.5 origin-center bg-accent transition-transform duration-200 ${
+                  current ? "scale-x-100" : "scale-x-0"
+                }`}
+              />
+              <NavIcon Icon={Icon} size={20} filled={key === "saved" && current} />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+    );
+  }
+
   return (
-    <nav
-      aria-label="Navigasi utama"
-      className={mobile
-        ? "fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-4 border-t border-line bg-page md:hidden"
-        : "hidden h-full gap-5 md:flex"}
-    >
+    <nav aria-label="Navigasi utama" className="hidden h-full gap-6 md:flex">
       {NAV.map(({ key, label, Icon }) => {
         const current = active === key;
-        const layout = mobile
-          ? "flex-col justify-center gap-0.5 text-xs"
-          : "gap-2 text-sm hover:text-ink";
-        const selected = current
-          ? "font-semibold text-accent md:after:absolute md:after:inset-x-0 md:after:-bottom-px md:after:h-0.5 md:after:bg-accent"
-          : "text-muted";
         return (
           <Link
             key={key}
             href={`/${key}`}
             aria-current={current ? "page" : undefined}
-            className={`relative flex items-center transition-colors ${layout} ${selected}`}
+            className={`relative flex items-center gap-2 text-sm transition-colors ${
+              current ? "font-semibold text-accent" : "text-muted hover:text-ink"
+            }`}
           >
-            <Icon width={mobile ? 18 : 16} height={mobile ? 18 : 16} filled={key === "saved" && mobile && current} />
+            <NavIcon Icon={Icon} size={16} filled={key === "saved" && current} />
             {label}
-            <LinkPending className="absolute end-0 top-2 flex text-accent" />
+            <span
+              aria-hidden="true"
+              className={`absolute inset-x-0 -bottom-px h-0.5 origin-left bg-accent transition-transform duration-200 ${
+                current ? "scale-x-100" : "scale-x-0"
+              }`}
+            />
           </Link>
         );
       })}

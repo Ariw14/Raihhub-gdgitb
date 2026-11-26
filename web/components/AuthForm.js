@@ -27,6 +27,8 @@ export default function AuthForm({ mode, next = "" }) {
             autoComplete="name"
             required
             className="field"
+            aria-describedby="auth-status"
+            aria-invalid={Boolean(state?.error) || undefined}
           />
         </label>
       )}
@@ -52,13 +54,15 @@ export default function AuthForm({ mode, next = "" }) {
             autoComplete={isRegister ? "new-password" : "current-password"}
             required
             className="field pr-20"
+            aria-describedby="auth-status"
+            aria-invalid={Boolean(state?.error) || undefined}
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-pressed={showPassword}
             aria-label={showPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-inner px-2 py-1 text-xs font-medium text-muted hover:bg-surface hover:text-ink"
+            className="absolute right-1 top-1/2 inline-flex min-h-8 -translate-y-1/2 items-center rounded-inner px-2.5 text-xs font-medium text-muted hover:bg-surface hover:text-ink"
           >
             {showPassword ? "Tutup" : "Lihat"}
           </button>
@@ -69,13 +73,13 @@ export default function AuthForm({ mode, next = "" }) {
       {!isRegister && (
         <Link
           href="/login/forgot-password"
-          className="text-sm text-accent hover:underline"
+          className="justify-self-start text-sm font-medium text-accent hover:underline"
         >
-          Lupa password?
+          Lupa kata sandi?
         </Link>
       )}
 
-      <p role="status" aria-live="polite" className="min-h-5 text-sm">
+      <p id="auth-status" role="status" aria-live="polite" className="min-h-5 text-sm">
         {state?.error && <span className="text-err">{state.error}</span>}
         {state?.notice && <span className="text-ok">{state.notice}</span>}
       </p>
