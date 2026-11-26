@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { retryCv, uploadCv } from "@/app/actions/profile";
+import { deleteCv, retryCv, uploadCv } from "@/app/actions/profile";
 import SubmitButton from "./SubmitButton";
 import CvInput from "./profile/CvInput";
 
@@ -21,8 +21,10 @@ function RetryCvForm() {
   );
 }
 
-export default function CvUploadForm({ hasCv }) {
+export default function CvUploadForm({ cvPath }) {
   const [state, action] = useActionState(uploadCv, {});
+  const [deleteState, remove] = useActionState(deleteCv, {});
+  const hasCv = Boolean(cvPath);
 
   return (
     <>
@@ -32,12 +34,32 @@ export default function CvUploadForm({ hasCv }) {
           <SubmitButton pendingLabel="Mengunggah & membaca CV…">{hasCv ? "Ganti CV" : "Unggah CV"}</SubmitButton>
           <p role="status" aria-live="polite" className="text-sm">
             {state?.error && <span className="text-err">{state.error}</span>}
-            {state?.warning && <span className="text-warn">{state.warning}</span>}
-            {state?.notice && <span className="text-ok">{state.notice}</span>}
+            {hasCv && state?.warning && <span className="text-warn">{state.warning}</span>}
+            {hasCv && state?.notice && <span className="text-ok">{state.notice}</span>}
           </p>
         </div>
       </form>
-      {(hasCv || state?.warning) && <RetryCvForm />}
+      {hasCv && (
+        <>
+          <RetryCvForm key={cvPath} />
+          <form
+            action={remove}
+            className="mt-2"
+            onSubmit={(event) => {
+              if (!window.confirm("Hapus PDF dan keahlian yang diambil dari CV ini?")) event.preventDefault();
+            }}
+          >
+            <input type="hidden" name="cvPath" value={cvPath} />
+            <SubmitButton quiet className="border border-err text-err hover:text-err" pendingLabel="Menghapus CV…">
+              Hapus CV
+            </SubmitButton>
+          </form>
+        </>
+      )}
+      <p role="status" className="mt-2 text-sm">
+        {deleteState?.error && <span className="text-err">{deleteState.error}</span>}
+        {!hasCv && deleteState?.notice && <span className="text-ok">{deleteState.notice}</span>}
+      </p>
     </>
   );
 }

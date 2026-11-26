@@ -505,12 +505,18 @@ app.get("/", (req, res) => {
   });
 });
 
-// Frontend: upload CV ke bucket 'cv' di path "<user_id>/cv.pdf", lalu panggil ini.
+// Frontend: panggil dengan path CV aktif di bucket privat.
 app.post("/cv/parse", async (req, res) => {
   const user = await requireUser(req, res);
   if (!user) return;
-  const cvPath = req.body?.cvPath || `${user.id}/cv.pdf`;
   try {
+    const { data: profile, error } = await sb.from("profiles")
+      .select("cv_path").eq("id", user.id).maybeSingle();
+    if (error) throw error;
+    const cvPath = profile?.cv_path;
+    if (!cvPath || (req.body?.cvPath && req.body.cvPath !== cvPath)) {
+      return res.status(404).json({ error: "CV sudah diganti atau dihapus." });
+    }
     const cv = await processCv(user.id, cvPath, { preserveSkills: req.body?.preserveSkills === true });
     if (!cv) return res.status(422).json({ error: "CV tidak dapat diproses" });
     res.json(cv);

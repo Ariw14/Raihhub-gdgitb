@@ -95,7 +95,7 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
   const activeFieldErrors = { ...state?.fieldErrors, ...fieldErrors };
   const effectiveProfile = {
     ...mergePendingDrafts(profile, skillDraft, expDraft, locationsText),
-    ...(isEdit && cvSkillEdits ? { cv_skills: cvSkillEdits.map(({ name }) => name) } : {}),
+    ...(isEdit && cvSkillEdits ? { cv_path: initial.cv_path, cv_skills: cvSkillEdits.map(({ name }) => name) } : {}),
   };
 
   const set = (key) => (value) => {

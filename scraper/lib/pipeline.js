@@ -169,16 +169,19 @@ export async function processCv(userId, cvPath, { preserveSkills = false } = {})
   if (!cv) return null;
 
   const cvSkills = [...new Set(cv.skills.map((s) => s.toLowerCase().trim()))];
-  const { error } = await sb
+  const { data: updated, error } = await sb
     .from("profiles")
     .update({
-      cv_path: cvPath,
       ...(preserveSkills ? {} : { cv_skills: cvSkills }),
       cv_domains: cv.domains,
       cv_summary: cv.summary,
     })
-    .eq("id", userId);
+    .eq("id", userId)
+    .eq("cv_path", cvPath)
+    .select("id")
+    .maybeSingle();
   if (error) throw error;
+  if (!updated) throw new Error("CV sudah diganti atau dihapus.");
 
   await refreshProfileEmbedding(userId);
   return cv;
@@ -186,20 +189,27 @@ export async function processCv(userId, cvPath, { preserveSkills = false } = {})
 
 const PROFILE_COLUMNS = "major, level, semester, interests, goals, skills, experiences, cv_skills, cv_summary, updated_at";
 
-/** Teks profil untuk embedding: minat, keahlian, dan pengalaman (PRD §6.2, abstrak §6). */
+const normalizeEmbeddingText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+const sortedEmbeddingTerms = (values) => [...new Set(values.map(normalizeEmbeddingText).filter(Boolean))].sort();
+
+/** Isian yang sama menghasilkan teks yang sama meski urutan pemilihannya berbeda. */
 export function profileText(p) {
-  const skillNames = (p.skills || []).map((s) => s.name).filter(Boolean);
-  const allSkills = [...new Set([...skillNames, ...(p.cv_skills || [])])];
-  const experiences = (p.experiences || [])
-    .map((e) => [e.kind, e.title, e.description].filter(Boolean).join(": "))
-    .filter(Boolean);
+  const interests = sortedEmbeddingTerms(p.interests || []);
+  const goals = sortedEmbeddingTerms(p.goals || []);
+  const skills = sortedEmbeddingTerms([
+    ...(p.skills || []).map((skill) => typeof skill === "string" ? skill : skill?.name),
+    ...(p.cv_skills || []),
+  ]);
+  const experiences = sortedEmbeddingTerms((p.experiences || []).map((e) =>
+    [e?.kind, e?.title, e?.description].map(normalizeEmbeddingText).filter(Boolean).join(": "),
+  ));
   return [
-    `Jurusan ${p.major}${p.level ? ` (${p.level})` : ""}${p.semester ? `, semester ${p.semester}` : ""}.`,
-    p.interests?.length ? `Minat: ${p.interests.join(", ")}.` : "",
-    p.goals?.length ? `Tujuan: ${p.goals.join(", ")}.` : "",
-    allSkills.length ? `Keahlian: ${allSkills.join(", ")}.` : "",
+    `Jurusan ${normalizeEmbeddingText(p.major)}${p.level ? ` (${normalizeEmbeddingText(p.level)})` : ""}${p.semester ? `, semester ${p.semester}` : ""}.`,
+    interests.length ? `Minat: ${interests.join(", ")}.` : "",
+    goals.length ? `Tujuan: ${goals.join(", ")}.` : "",
+    skills.length ? `Keahlian: ${skills.join(", ")}.` : "",
     experiences.length ? `Pengalaman: ${experiences.join("; ")}.` : "",
-    p.cv_summary || "",
+    normalizeEmbeddingText(p.cv_summary),
   ]
     .filter(Boolean)
     .join(" ");

@@ -131,7 +131,7 @@ export default async function ProfilePage({ searchParams }) {
           ) : (
             <p className="mb-4 text-sm text-muted">Belum ada CV. Unggah agar keahlian dan pengalaman ikut dihitung.</p>
           )}
-          <CvUploadForm hasCv={Boolean(p.cv_path)} />
+          <CvUploadForm cvPath={p.cv_path} />
         </Section>
       </div>
     </>
