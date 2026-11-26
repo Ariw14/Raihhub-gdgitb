@@ -459,7 +459,9 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
           </button>
         )}
         {isEdit || isLast ? (
-          <SubmitButton pendingLabel="Menyimpan…">{isEdit ? "Simpan perubahan" : "Selesai & lihat rekomendasi"}</SubmitButton>
+          <SubmitButton pendingLabel={isEdit ? "Menyimpan dan menganalisis profil…" : "Menyimpan…"}>
+            {isEdit ? "Simpan perubahan" : "Selesai & lihat rekomendasi"}
+          </SubmitButton>
         ) : (
           <button
             type="button"

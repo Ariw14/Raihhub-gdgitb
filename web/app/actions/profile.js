@@ -23,26 +23,18 @@ function revalidateProfile() {
   revalidateOpportunities();
 }
 
-function scheduleEmbeddingRefresh(accessToken) {
-  after(async () => {
-    const res = await refreshProfileEmbedding(accessToken);
-    if (!res.ok || res.value?.embedded !== true) {
-      console.warn("[Profile] Embedding belum diperbarui:", res.ok ? "scraper tidak menyimpan embedding" : res.error);
-    }
-  });
+async function updateEmbedding(accessToken) {
+  const result = await refreshProfileEmbedding(accessToken);
+  if (result.ok && result.value?.embedded === true) return true;
+
+  console.warn("[Profile] Embedding belum diperbarui:", result.ok ? "scraper tidak menyimpan embedding" : result.error);
+  return false;
 }
 
-export async function refreshRecommendations() {
-  const session = await getActionSession();
-  if (!session) return { error: "Sesi berakhir. Silakan masuk lagi." };
-
-  const result = await refreshProfileEmbedding(session.accessToken);
-  if (!result.ok || result.value?.embedded !== true) {
-    return { error: result.ok ? "Analisis profil belum berhasil. Coba lagi." : result.error };
-  }
-
-  revalidateOpportunities();
-  return { notice: "Rekomendasi sudah diperbarui dari profil dan CV yang tersimpan." };
+function scheduleEmbeddingRefresh(accessToken) {
+  after(async () => {
+    await updateEmbedding(accessToken);
+  });
 }
 
 async function validateCvFile(file) {
@@ -145,8 +137,13 @@ export async function saveProfile(_prev, formData) {
   if (editingCv && !updated) return { error: "CV sudah diganti atau dihapus. Muat ulang profil." };
 
   const cv = cvCheck.skipped ? { skipped: true } : await uploadAndParseValidatedCv(session, cvCheck.file);
+  let embeddingFailed = false;
   if (!cv.parsed) {
-    scheduleEmbeddingRefresh(session.accessToken);
+    if (mode === "edit") {
+      embeddingFailed = !(await updateEmbedding(session.accessToken));
+    } else {
+      scheduleEmbeddingRefresh(session.accessToken);
+    }
   }
 
   revalidateProfile();
@@ -156,7 +153,8 @@ export async function saveProfile(_prev, formData) {
     }
     return { error: `Profil tersimpan. ${cv.error}` };
   }
-  const notice = cv.warningCode ? `&notice=${encodeURIComponent(cv.warningCode)}` : "";
+  const noticeCode = cv.warningCode || (embeddingFailed ? NOTICE_CODES.EMBEDDING_REFRESH_FAILED : "");
+  const notice = noticeCode ? `&notice=${encodeURIComponent(noticeCode)}` : "";
   redirect(mode === "edit" ? `/profile?saved=1${notice}` : `/home?welcome=1${notice}`);
 }
 

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import CvUploadForm from "@/components/CvUploadForm";
-import RefreshRecommendationsForm from "@/components/RefreshRecommendationsForm";
 import ProfileCompletion from "@/components/ProfileCompletion";
 import { requireProfile } from "@/lib/data";
 import { resolveNotice } from "@/lib/domain/notices.mjs";
@@ -60,13 +59,14 @@ export default async function ProfilePage({ searchParams }) {
             Edit profil
           </Link>
         </div>
-        {saved && <p className="rounded-inner bg-ok-soft px-3 py-2 text-sm text-ok">Profil diperbarui. Rekomendasi ikut menyesuaikan.</p>}
+        {saved && (
+          <p className="rounded-inner bg-ok-soft px-3 py-2 text-sm text-ok">
+            {noticeMessage ? "Profil tersimpan." : "Profil dan rekomendasi sudah diperbarui."}
+          </p>
+        )}
         {noticeMessage && <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">{noticeMessage}</p>}
 
-        <div>
-          <ProfileCompletion profile={p} variant="full" />
-          <RefreshRecommendationsForm />
-        </div>
+        <ProfileCompletion profile={p} variant="full" />
 
         <Section title="Akademik">
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
