@@ -38,7 +38,11 @@ export default function AppNavigation({ mobile = false }) {
             aria-current={current ? "page" : undefined}
             className={`relative flex items-center transition-colors ${layout} ${selected}`}
           >
-            <Icon width={mobile ? 18 : 16} height={mobile ? 18 : 16} filled={key === "saved" && mobile && current} />
+            <Icon
+              width={mobile ? 18 : 16}
+              height={mobile ? 18 : 16}
+              {...(key === "saved" ? { filled: mobile && current } : {})}
+            />
             {label}
             <LinkPending className="absolute end-0 top-2 flex text-accent" />
           </Link>

@@ -99,6 +99,11 @@ h3 {
   font-size: 0.95rem;
 }
 
+.field-search {
+  padding-inline-start: 2.5rem;
+  padding-inline-end: 2.25rem;
+}
+
 .field:hover {
   border-color: var(--muted);
 }

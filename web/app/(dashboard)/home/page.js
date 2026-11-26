@@ -84,7 +84,7 @@ export default async function HomePage({ searchParams }) {
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div>
             <h1 className="text-3xl font-semibold sm:text-4xl">
-              Halo, {(profile.full_name || "Mahasiswa").trim().split(/\s+/)[0]}
+              Halo, {(profile.full_name || "Mahasiswa")}
             </h1>
             <p className="mt-2 text-sm text-muted sm:text-base">
               {profile.major} · semester {profile.semester}

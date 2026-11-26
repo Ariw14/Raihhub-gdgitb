@@ -91,20 +91,20 @@ export default function ExploreFilters({ state, total }) {
       <div className="flex gap-2">
         <label className="relative block min-w-0 flex-1">
           <span className="sr-only">Cari peluang</span>
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <SearchIcon className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
             name="q"
             value={draft.q}
             onChange={(e) => updateDraft("q")(e.target.value)}
             placeholder="Cari nama peluang, penyelenggara, bidang, atau keahlian"
-            className="field pl-10 pr-9"
+            className="field field-search"
           />
           {draft.q && (
             <button
               type="button"
               onClick={() => updateDraft("q")("")}
               aria-label="Hapus kata kunci"
-              className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-surface hover:text-ink"
+              className="absolute end-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-surface hover:text-ink"
             >
               <XIcon width={14} height={14} />
             </button>
