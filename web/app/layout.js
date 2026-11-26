@@ -1,5 +1,6 @@
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { PageViewTracker } from "@/components/PageViewTracker";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -33,7 +34,7 @@ export default function RootLayout({ children }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: initializeTheme }} />
       </head>
-      <body>{children}</body>
+      <body><PageViewTracker />{children}</body>
     </html>
   );
 }

@@ -28,6 +28,7 @@ import fs from "fs";
 import ora from "ora";
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
+import adminRouter from "./lib/admin-router.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -522,6 +523,9 @@ async function requireUser(req, res) {
   }
   return data.user;
 }
+
+// ─── Admin dashboard ──────────────────────────────────────────────────────────
+app.use("/admin", adminRouter);
 
 app.use(express.json({ limit: "64kb" }));
 app.use((req, res, next) => {
