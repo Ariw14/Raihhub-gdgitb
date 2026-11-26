@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+
+node_modules/
+.next/
+out/
+*.log
+
+# Output scraper
+scraper/results.txt
+scraper/results.json
+scraper/results.html
+scraper/data/sources.json

@@ -1,0 +1,109 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --page: #ffffff;
+  --surface: #f7f8fa;
+  --surface-raised: #ffffff;
+  --ink: #171b24;
+  --muted: #535d6d;
+  --line: #e3e7ed;
+  --line-strong: #bcc4d0;
+  --accent: #254da7;
+  --accent-hover: #17377f;
+  --accent-soft: #f0f4ff;
+  --status-ok: #1f6f4a;
+  --status-warn: #9a5b13;
+  --status-err: #a62c2b;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #11151c;
+  --surface: #1a212c;
+  --surface-raised: #161d27;
+  --ink: #edf1f7;
+  --muted: #aab6c8;
+  --line: #303b4b;
+  --line-strong: #5e6b80;
+  --accent: #9ab8ff;
+  --accent-hover: #b7ccff;
+  --accent-soft: #1d2a44;
+  --status-ok: #7bd8a8;
+  --status-warn: #f1bd7a;
+  --status-err: #ffa6a6;
+}
+
+.theme-action-light,
+[data-theme="dark"] .theme-action-dark {
+  display: none;
+}
+
+[data-theme="dark"] .theme-action-light {
+  display: block;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--status-ok);
+  --color-warn: var(--status-warn);
+  --color-err: var(--status-err);
+  --font-sans: var(--font-jakarta), "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains), Consolas, monospace;
+  --radius-outer: 10px;
+  --radius-inner: 6px;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--page);
+  color: var(--ink);
+  line-height: 1.6;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.field {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-inner);
+  background: var(--surface-raised);
+  color: var(--ink);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.95rem;
+}
+
+.field:hover {
+  border-color: var(--muted);
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
