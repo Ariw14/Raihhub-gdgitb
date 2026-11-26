@@ -10,12 +10,23 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_PASSWORD_LENGTH = 128;
 
 function appOrigin() {
-  const raw = process.env.APP_URL || "http://localhost:3000";
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.origin;
-  } catch {}
-  return "http://localhost:3000";
+  const production = process.env.NODE_ENV === "production";
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const candidates = [process.env.APP_URL, vercelHost && `https://${vercelHost}`];
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const url = new URL(candidate);
+      if (!["http:", "https:"].includes(url.protocol)) continue;
+      const host = url.hostname.replace(/\.$/, "");
+      const loopback = /(^|\.)localhost$|^127\.|^0\.0\.0\.0$|^\[::1\]$/i.test(host);
+      if (production && (url.protocol !== "https:" || loopback)) continue;
+      return url.origin;
+    } catch {}
+  }
+
+  return production ? null : "http://localhost:3000";
 }
 
 function readCredentials(formData, { requireMinLength = true } = {}) {
@@ -69,11 +80,14 @@ export async function register(_prev, formData) {
   const fullName = String(formData.get("full_name") || "").trim().slice(0, 80);
   if (!fullName) return { error: "Nama lengkap wajib diisi." };
 
+  const origin = appOrigin();
+  if (!origin) return { error: "Alamat aplikasi belum dikonfigurasi." };
+
   const { data, error } = await authClient().auth.signUp({
     ...creds,
     options: {
       data: { full_name: fullName },
-      emailRedirectTo: `${appOrigin()}/login`,
+      emailRedirectTo: `${origin}/login`,
     },
   });
   if (error) {
@@ -114,8 +128,11 @@ export async function forgotPassword(_prev, formData) {
     return { error: "Format email tidak valid." };
   }
 
+  const origin = appOrigin();
+  if (!origin) return { error: "Alamat aplikasi belum dikonfigurasi." };
+
   const { error } = await authClient().auth.resetPasswordForEmail(email, {
-    redirectTo: `${appOrigin()}${RESET_PATH}`,
+    redirectTo: `${origin}${RESET_PATH}`,
   });
 
   if (error) {
