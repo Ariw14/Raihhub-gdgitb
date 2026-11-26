@@ -546,6 +546,9 @@ app.use((req, res, next) => {
 });
 
 app.get("/", (req, res) => {
+  if (req.headers.accept?.includes("text/html")) {
+    return res.redirect("/admin");
+  }
   const basic = { status: running ? "crawling" : "idle", lastRun };
   if (!hasValidAdminSecret(req)) {
     return res.json(basic);

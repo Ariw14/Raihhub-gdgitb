@@ -107,3 +107,48 @@ async function api(url,opts={}){
 </body>
 </html>`;
 }
+
+export function loginLayout(error = null) {
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Login Admin · RaihHub Scraper Control</title>
+  <style>
+    ${CSS}
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 1.5rem; }
+    .login-box { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.5); }
+    .login-logo { font-size: 1.5rem; font-weight: 700; color: var(--accent2); margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
+    .form-group { margin-bottom: 1.25rem; }
+    .form-group label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.4rem; }
+  </style>
+</head>
+<body>
+  <div class="login-box">
+    <div class="login-logo">🛡️ RaihHub Admin</div>
+    <p style="font-size:0.875rem; color:var(--muted); margin-bottom:1.5rem">Pusat Kendali Scraper & Analitik Web</p>
+    
+    ${error ? `<div class="alert alert-danger" style="margin-bottom:1.25rem">${error}</div>` : ""}
+
+    <form method="POST" action="/admin/login">
+      <div class="form-group">
+        <label for="email">Email Admin</label>
+        <input class="input" type="email" id="email" name="email" placeholder="admin@raihhub.com" required autofocus>
+      </div>
+      <div class="form-group">
+        <label for="password">Kata Sandi</label>
+        <input class="input" type="password" id="password" name="password" placeholder="••••••••" required>
+      </div>
+      <button class="btn btn-primary" type="submit" style="width:100%; justify-content:center; padding:0.65rem">
+        🔐 Masuk ke Admin Panel
+      </button>
+    </form>
+
+    <div style="margin-top:1.5rem; text-align:center; font-size:0.8rem; color:var(--muted); border-top:1px solid var(--border); padding-top:1rem">
+      Bukan admin? <a href="https://raihhub-gdgitb.vercel.app">Kembali ke Web RaihHub</a>
+    </div>
+  </div>
+</body>
+</html>`;
+}

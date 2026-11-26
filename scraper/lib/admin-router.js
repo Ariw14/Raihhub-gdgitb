@@ -1,21 +1,71 @@
 // Admin router – semua route /admin/* terpusat di sini
 // Mount di server.js: app.use('/admin', adminRouter)
 
-import { Router } from "express";
+import express, { Router } from "express";
 import cookieParser from "cookie-parser";
 import { sb } from "./supabase.js";
 import { requireAdminUser, requireAdminApi } from "./admin-auth.js";
-import { layout } from "./admin-ui.js";
+import { layout, loginLayout } from "./admin-ui.js";
 
 const router = Router();
+router.use(express.urlencoded({ extended: false }));
 router.use(cookieParser());
 
 const MAIN_WEB_URL = process.env.MAIN_WEB_URL || "https://raihhub-gdgitb.vercel.app";
 
+// ─── Login Admin ──────────────────────────────────────────────────────────────
+router.get("/login", async (req, res) => {
+  const token = req.cookies?.["sb-access-token"];
+  if (token) {
+    const { data: authData } = await sb.auth.getUser(token).catch(() => ({}));
+    if (authData?.user) {
+      const { data: profile } = await sb.from("profiles").select("role").eq("id", authData.user.id).maybeSingle();
+      if (profile?.role === "admin") return res.redirect("/admin");
+    }
+  }
+  res.send(loginLayout());
+});
+
+router.post("/login", async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) {
+    return res.status(400).send(loginLayout("Email dan kata sandi wajib diisi."));
+  }
+
+  const { data, error } = await sb.auth.signInWithPassword({
+    email: String(email).trim().toLowerCase(),
+    password: String(password),
+  });
+
+  if (error || !data?.session) {
+    return res.status(401).send(loginLayout("Email atau kata sandi salah."));
+  }
+
+  const { data: profile } = await sb
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .maybeSingle();
+
+  if (profile?.role !== "admin") {
+    return res.status(403).send(loginLayout("Akun kamu berhasil masuk, tetapi tidak memiliki izin Administrator."));
+  }
+
+  res.cookie("sb-access-token", data.session.access_token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production" || process.env.VERCEL === "1",
+    sameSite: "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: "/",
+  });
+
+  res.redirect("/admin");
+});
+
 // ─── Signout ──────────────────────────────────────────────────────────────────
 router.get("/signout", (req, res) => {
-  res.clearCookie("sb-access-token");
-  res.redirect(`${MAIN_WEB_URL}/login`);
+  res.clearCookie("sb-access-token", { path: "/" });
+  res.redirect("/admin/login");
 });
 
 // ─── Dashboard Utama ──────────────────────────────────────────────────────────
