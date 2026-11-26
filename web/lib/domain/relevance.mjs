@@ -12,7 +12,8 @@ const TAG_WEIGHT = 0.7;
 const VECTOR_WEIGHT = 0.3;
 const GENERAL_MAJOR_MATCH = 0.7;
 const MAX_ACTIVITY_BOOST = 5;
-const MAX_PREFERENCE_BOOST = 3;
+const CATEGORY_PREFERENCE_BOOST = 8;
+const MAX_OTHER_PREFERENCE_BOOST = 3;
 const STRONG_FACTOR = 0.75;
 
 const SIMILARITY_FLOOR = 0.55;
@@ -265,14 +266,14 @@ export function activityBoost(opp, savedDomainCounts = {}) {
 
 export function preferenceBoost(profile, opp) {
   const has = (list, value) => Boolean(value) && (list || []).map(norm).includes(norm(value));
-  let points = 0;
-  if (has(profile.preferred_categories, opp.category)) points += 2;
-  if (has(profile.pref_work_systems, opp.work_system)) points += 1;
-  if (has(profile.pref_compensation, opp.compensation)) points += 1;
-  if (has(profile.pref_scope, opp.scope)) points += 1;
+  const categoryPoints = has(profile.preferred_categories, opp.category) ? CATEGORY_PREFERENCE_BOOST : 0;
+  let otherPoints = 0;
+  if (has(profile.pref_work_systems, opp.work_system)) otherPoints += 1;
+  if (has(profile.pref_compensation, opp.compensation)) otherPoints += 1;
+  if (has(profile.pref_scope, opp.scope)) otherPoints += 1;
   const location = norm(opp.location);
-  if (location && (profile.pref_locations || []).some((l) => norm(l) && location.includes(norm(l)))) points += 1;
-  return Math.min(MAX_PREFERENCE_BOOST, points);
+  if (location && (profile.pref_locations || []).some((l) => norm(l) && location.includes(norm(l)))) otherPoints += 1;
+  return categoryPoints + Math.min(MAX_OTHER_PREFERENCE_BOOST, otherPoints);
 }
 
 export function scoreOpportunity(profile, opp, { domainLabels = {}, savedDomainCounts = {} } = {}) {

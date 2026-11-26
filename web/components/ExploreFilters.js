@@ -3,6 +3,9 @@ import {
   COMPENSATION_LABELS,
   DOMAIN_LABELS,
   WORK_SYSTEM_LABELS,
+  compensationsForCategories,
+  workSystemLabelsForCategories,
+  workSystemsForCategories,
 } from "@/lib/constants.mjs";
 import { EDUCATION_LEVELS, toExploreQuery } from "@/lib/domain/explore.mjs";
 import ExploreFilterForm from "./ExploreFilterForm";
@@ -39,11 +42,11 @@ function Input({ name, label, value, ...props }) {
 }
 
 /** Chip filter aktif: tiap chip = Link yang menghapus satu filter (tanpa JS). */
-function ActiveChips({ state }) {
+function ActiveChips({ state, workSystemLabels }) {
   const chips = [
     state.q && ["q", `“${state.q}”`],
     state.location && ["location", state.location],
-    state.workSystem && ["workSystem", WORK_SYSTEM_LABELS[state.workSystem]],
+    state.workSystem && ["workSystem", workSystemLabels[state.workSystem] || WORK_SYSTEM_LABELS[state.workSystem]],
     state.level && ["level", `Jenjang ${state.level}`],
     state.semester && ["semester", `Semester ${state.semester}`, null],
     state.compensation && ["compensation", COMPENSATION_LABELS[state.compensation]],
@@ -71,7 +74,19 @@ function ActiveChips({ state }) {
 }
 
 export default function ExploreFilters({ state, total }) {
-  const moreCount = [state.domain, state.semester, state.compensation, state.level, state.workSystem].filter(Boolean).length;
+  const activeCategories = state.category ? [state.category] : [];
+  const workSystemKeys = state.category ? workSystemsForCategories(activeCategories) : Object.keys(WORK_SYSTEM_LABELS);
+  const workSystemLabels = state.category ? workSystemLabelsForCategories(activeCategories) : WORK_SYSTEM_LABELS;
+  const workSystemOptions = Object.fromEntries(workSystemKeys.map((k) => [k, workSystemLabels[k]]));
+  const compensationKeys = state.category ? compensationsForCategories(activeCategories) : Object.keys(COMPENSATION_LABELS);
+  const compensationOptions = Object.fromEntries(compensationKeys.map((k) => [k, COMPENSATION_LABELS[k]]));
+  const moreCount = [
+    state.domain,
+    state.semester,
+    state.compensation,
+    state.level,
+    workSystemKeys.length > 0 ? state.workSystem : "",
+  ].filter(Boolean).length;
   const hasAny = moreCount > 0 || state.q || state.location || state.deadline || state.category;
   const resetHref = `/explore${toExploreQuery({ mode: state.mode, page: 1 }, {})}`;
 
@@ -125,15 +140,17 @@ export default function ExploreFilters({ state, total }) {
             )}
           </summary>
           <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <Select name="workSystem" label="Sistem pelaksanaan" value={state.workSystem} options={WORK_SYSTEM_LABELS} />
+            {workSystemKeys.length > 0 && (
+              <Select name="workSystem" label="Sistem pelaksanaan" value={state.workSystem} options={workSystemOptions} />
+            )}
             <Select name="level" label="Jenjang pendidikan" value={state.level} options={LEVEL_LABELS} />
             <Input name="semester" label="Semester" value={state.semester ?? ""} type="number" min={1} max={14} inputMode="numeric" />
-            <Select name="compensation" label="Kompensasi" value={state.compensation} options={COMPENSATION_LABELS} />
+            <Select name="compensation" label="Kompensasi" value={state.compensation} options={compensationOptions} />
             <Select name="domain" label="Bidang" value={state.domain} options={DOMAIN_FILTER_OPTIONS} />
           </div>
         </details>
       </ExploreFilterForm>
-      <ActiveChips state={state} />
+      <ActiveChips state={state} workSystemLabels={workSystemLabels} />
     </div>
   );
 }

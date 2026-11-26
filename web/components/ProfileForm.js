@@ -5,11 +5,14 @@ import { saveProfile } from "@/app/actions/profile";
 import {
   CATEGORY_LABELS,
   COMPENSATION_LABELS,
-  GOAL_OPTIONS,
   INTEREST_OPTIONS,
   LEVELS,
   SCOPE_LABELS,
-  WORK_SYSTEM_LABELS,
+  compensationsForCategories,
+  goalsForCategories,
+  pruneProfileByCategories,
+  workSystemLabelsForCategories,
+  workSystemsForCategories,
 } from "@/lib/constants.mjs";
 import { validateBasicProfile, validateInterestsProfile, validatePreferencesProfile } from "@/lib/domain/profile.mjs";
 import SubmitButton from "./SubmitButton";
@@ -32,7 +35,7 @@ const ALLOWED_INTERESTS = INTEREST_OPTIONS.map((o) => o.value);
 const MAX_ENTRY_YEAR = new Date().getFullYear() + 1;
 
 function emptyProfile(initial = {}) {
-  return {
+  const base = {
     full_name: initial.full_name || "",
     university: initial.university || "",
     faculty: initial.faculty || "",
@@ -50,6 +53,7 @@ function emptyProfile(initial = {}) {
     pref_compensation: initial.pref_compensation || [],
     pref_scope: initial.pref_scope || [],
   };
+  return base.preferred_categories.length > 0 ? pruneProfileByCategories(base) : base;
 }
 
 function mergePendingDrafts(profile, skillDraft, expDraft, locationsText) {
@@ -107,6 +111,18 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
         return nextErrors;
       });
     }
+  };
+  const setCategories = (nextCategories) => {
+    setProfile((p) => pruneProfileByCategories({ ...p, preferred_categories: nextCategories }));
+    setFieldErrors((prev) => {
+      if (!prev.preferred_categories && !prev.goals && !prev.pref_work_systems && !prev.pref_compensation) return prev;
+      const nextErrors = { ...prev };
+      delete nextErrors.preferred_categories;
+      delete nextErrors.goals;
+      delete nextErrors.pref_work_systems;
+      delete nextErrors.pref_compensation;
+      return nextErrors;
+    });
   };
   const onInput = (key) => (e) => set(key)(e.target.value);
 
@@ -173,7 +189,9 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
   const handleSubmit = (e) => {
     const basicCheck = validateBasicProfile(effectiveProfile);
     const interestsCheck = validateInterestsProfile(effectiveProfile, { allowedInterests: ALLOWED_INTERESTS });
-    const preferencesCheck = validatePreferencesProfile(effectiveProfile);
+    const preferencesCheck = validatePreferencesProfile(effectiveProfile, {
+      preferredCategories: effectiveProfile.preferred_categories,
+    });
     if (!basicCheck.valid || !interestsCheck.valid || !preferencesCheck.valid) {
       e.preventDefault();
       const combinedErrors = {
@@ -205,6 +223,16 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
 
   const sectionClass = isEdit ? "grid gap-4 border-t border-line py-6" : "grid gap-4";
   const inputClass = (key) => `field ${activeFieldErrors[key] ? "border-err" : ""}`;
+  const goalOptions = goalsForCategories(profile.preferred_categories).map((g) => ({ value: g, label: g }));
+  const workSystemLabels = workSystemLabelsForCategories(profile.preferred_categories);
+  const workSystemOptions = workSystemsForCategories(profile.preferred_categories).map((value) => ({
+    value,
+    label: workSystemLabels[value],
+  }));
+  const compensationOptions = compensationsForCategories(profile.preferred_categories).map((value) => ({
+    value,
+    label: COMPENSATION_LABELS[value],
+  }));
 
   return (
     <form ref={formRef} action={action} onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate className="grid gap-6">
@@ -337,22 +365,34 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
           required
         />
         <Chips
-          legend="Tujuan pengembangan diri"
-          options={GOAL_OPTIONS.map((g) => ({ value: g, label: g }))}
-          value={profile.goals}
-          onChange={set("goals")}
-          error={activeFieldErrors.goals}
-          required
-        />
-        <Chips
           legend="Kategori peluang yang diminati"
           options={toOptions(CATEGORY_LABELS)}
           value={profile.preferred_categories}
-          onChange={set("preferred_categories")}
-          hint="Hanya memengaruhi urutan; kategori lain tetap ditampilkan."
+          onChange={setCategories}
+          hint="Opsi tujuan, sistem pelaksanaan, dan kompensasi menyesuaikan kategori yang dipilih."
           error={activeFieldErrors.preferred_categories}
           required
         />
+        {goalOptions.length > 0 ? (
+          <Chips
+            legend="Tujuan pengembangan diri"
+            options={goalOptions}
+            value={profile.goals}
+            onChange={set("goals")}
+            error={activeFieldErrors.goals}
+            required
+          />
+        ) : (
+          <fieldset className="grid gap-1.5">
+            <legend className="text-sm font-medium">
+              Tujuan pengembangan diri
+              <span aria-hidden="true" className="ml-1 text-err">*</span>
+            </legend>
+            <p className={`text-xs ${activeFieldErrors.goals ? "text-err" : "text-muted"}`}>
+              {activeFieldErrors.goals || "Pilih kategori peluang di atas untuk menampilkan tujuan yang sesuai."}
+            </p>
+          </fieldset>
+        )}
       </section>
 
       <section hidden={!visible("skills")} className={sectionClass}>
@@ -412,22 +452,45 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
             onChange={(e) => setLocationsText(e.target.value)}
           />
         </Field>
-        <Chips
-          legend="Sistem pelaksanaan"
-          options={toOptions(WORK_SYSTEM_LABELS)}
-          value={profile.pref_work_systems}
-          onChange={set("pref_work_systems")}
-          error={activeFieldErrors.pref_work_systems}
-          required
-        />
-        <Chips
-          legend="Jenis kompensasi"
-          options={toOptions(COMPENSATION_LABELS)}
-          value={profile.pref_compensation}
-          onChange={set("pref_compensation")}
-          error={activeFieldErrors.pref_compensation}
-          required
-        />
+        {workSystemOptions.length > 0 ? (
+          <Chips
+            legend="Sistem pelaksanaan"
+            options={workSystemOptions}
+            value={profile.pref_work_systems}
+            onChange={set("pref_work_systems")}
+            error={activeFieldErrors.pref_work_systems}
+            required
+          />
+        ) : (
+          <fieldset className="grid gap-1.5">
+            <legend className="text-sm font-medium">Sistem pelaksanaan</legend>
+            <p className="text-xs text-muted">
+              {profile.preferred_categories.length > 0
+                ? "Tidak berlaku untuk kategori Beasiswa."
+                : "Pilih kategori peluang di bagian Minat & tujuan terlebih dahulu."}
+            </p>
+          </fieldset>
+        )}
+        {compensationOptions.length > 0 ? (
+          <Chips
+            legend="Jenis kompensasi"
+            options={compensationOptions}
+            value={profile.pref_compensation}
+            onChange={set("pref_compensation")}
+            error={activeFieldErrors.pref_compensation}
+            required
+          />
+        ) : (
+          <fieldset className="grid gap-1.5">
+            <legend className="text-sm font-medium">
+              Jenis kompensasi
+              <span aria-hidden="true" className="ml-1 text-err">*</span>
+            </legend>
+            <p className={`text-xs ${activeFieldErrors.pref_compensation ? "text-err" : "text-muted"}`}>
+              {activeFieldErrors.pref_compensation || "Pilih kategori peluang terlebih dahulu untuk melihat opsi kompensasi."}
+            </p>
+          </fieldset>
+        )}
         <Chips
           legend="Cakupan"
           options={toOptions(SCOPE_LABELS)}

@@ -115,7 +115,7 @@ test("PRD §6.7: aktivitas simpan memberi dorongan kecil dan dibatasi", () => {
   assert.equal(boosted.scorePercent, Math.min(100, plain.scorePercent + 3));
 });
 
-test("Preferensi hanya penguat kecil (maks 3 poin) dan tidak menyaring", () => {
+test("Preferensi memberi bonus kategori (+8) + preferensi lain (maks +3) tanpa menyaring", () => {
   const profile = {
     preferred_categories: ["magang"],
     pref_work_systems: ["remote"],
@@ -124,8 +124,19 @@ test("Preferensi hanya penguat kecil (maks 3 poin) dan tidak menyaring", () => {
     pref_locations: ["Bandung"],
   };
   assert.equal(preferenceBoost(profile, { category: "beasiswa" }), 0);
-  assert.equal(preferenceBoost(profile, { category: "magang" }), 2);
-  assert.equal(preferenceBoost(profile, { category: "magang", work_system: "remote", location: "Kota Bandung" }), 3);
+  assert.equal(preferenceBoost(profile, { category: "beasiswa", scope: "nasional" }), 1);
+  assert.equal(preferenceBoost(profile, { category: "magang" }), 8);
+  assert.equal(preferenceBoost(profile, { category: "magang", work_system: "remote", location: "Kota Bandung" }), 10);
+  assert.equal(
+    preferenceBoost(profile, {
+      category: "magang",
+      work_system: "remote",
+      compensation: "berbayar",
+      scope: "nasional",
+      location: "Kota Bandung",
+    }),
+    11,
+  );
   assert.equal(preferenceBoost({}, { category: "magang" }), 0);
 });
 

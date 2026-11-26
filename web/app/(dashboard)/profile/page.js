@@ -11,7 +11,8 @@ import {
   EXPERIENCE_KINDS,
   SCOPE_LABELS,
   SKILL_LEVELS,
-  WORK_SYSTEM_LABELS,
+  workSystemLabelsForCategories,
+  workSystemsForCategories,
 } from "@/lib/constants.mjs";
 
 export const metadata = { title: "Profil" };
@@ -115,7 +116,13 @@ export default async function ProfilePage({ searchParams }) {
         <Section title="Preferensi">
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
             <Row label="Lokasi">{join(p.pref_locations)}</Row>
-            <Row label="Pelaksanaan">{join(p.pref_work_systems, WORK_SYSTEM_LABELS)}</Row>
+            <Row label="Pelaksanaan">
+              {workSystemsForCategories(p.preferred_categories).length > 0 ? (
+                join(p.pref_work_systems, workSystemLabelsForCategories(p.preferred_categories))
+              ) : (
+                <span className="text-muted">Tidak berlaku untuk Beasiswa</span>
+              )}
+            </Row>
             <Row label="Kompensasi">{join(p.pref_compensation, COMPENSATION_LABELS)}</Row>
             <Row label="Cakupan">{join(p.pref_scope, SCOPE_LABELS)}</Row>
           </dl>
