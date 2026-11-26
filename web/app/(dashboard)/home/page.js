@@ -1,49 +1,66 @@
 import Link from "next/link";
-import { ArrowLeftIcon, CalendarIcon } from "@/components/Icons";
 import OpportunityCard, { DeadlineText } from "@/components/OpportunityCard";
+import ProfileCompletion from "@/components/ProfileCompletion";
+import CategoryBadge from "@/components/CategoryBadge";
+import EmptyState from "@/components/EmptyState";
 import SaveButton from "@/components/SaveButton";
+import { ArrowRightIcon, ClockIcon, InboxIcon } from "@/components/Icons";
 import { getDashboardFeed } from "@/lib/data";
-import { CLOSING_SOON_DAYS } from "@/lib/domain/deadline.mjs";
+import { CLOSING_SOON_DAYS, daysUntil } from "@/lib/domain/deadline.mjs";
 import { sortOpportunities } from "@/lib/domain/explore.mjs";
 
-export const metadata = { title: "Home" };
+export const metadata = { title: "Beranda" };
 
-function Block({ title, action, children, empty }) {
+const NEW_WINDOW_DAYS = 7;
+const cardHref = (o) => `/opportunities/${o.id}`;
+
+function Block({ title, href, linkLabel = "Lihat semua", children }) {
   return (
     <section>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
-        <h2 className="text-xl font-semibold">{title}</h2>
-        {action}
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 className="text-heading font-semibold">{title}</h2>
+        {href && (
+          <Link href={href} className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
+            {linkLabel} <ArrowRightIcon width={14} height={14} />
+          </Link>
+        )}
       </div>
-      {children || <p className="py-6 text-sm text-muted">{empty}</p>}
+      {children}
     </section>
   );
 }
 
-const cardHref = (o) => `/opportunities/${o.id}`;
+function Stat({ label, value, href }) {
+  return (
+    <Link href={href} className="group rounded-outer border border-line bg-raised p-4 transition-colors hover:border-line-strong">
+      <p className="tabular text-2xl font-semibold text-ink">{value}</p>
+      <p className="mt-0.5 text-sm text-muted group-hover:text-ink">{label}</p>
+    </Link>
+  );
+}
 
 function ClosingSoon({ items, today }) {
   return (
-    <section className="border-t-2 border-accent bg-accent-soft px-5 pb-1 pt-5 sm:px-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-lg font-semibold">Tenggat mendekat</h2>
-        <Link
-          href={`/explore?mode=all&deadline=${CLOSING_SOON_DAYS}&sort=deadline`}
-          className="text-sm font-semibold text-accent hover:underline"
-        >
-          Lihat semua
+    <section aria-labelledby="tenggat" className="rounded-outer border border-line bg-raised p-5">
+      <div className="mb-1 flex items-baseline justify-between gap-4">
+        <h2 id="tenggat" className="flex items-center gap-2 text-heading font-semibold">
+          <ClockIcon width={18} height={18} className="text-warn" />
+          Tenggat terdekat
+        </h2>
+        <Link href={`/explore?mode=all&deadline=${CLOSING_SOON_DAYS}&sort=deadline`} className="text-sm font-semibold text-accent hover:underline">
+          Semua
         </Link>
       </div>
       {items.length ? (
-        <ul className="mt-2 divide-y divide-accent/15">
-          {items.map((item) => (
-            <li key={item.id} className="flex items-start justify-between gap-3 py-3.5">
+        <ul className="divide-y divide-line">
+          {items.map((item, i) => (
+            <li key={item.id} className={`items-start justify-between gap-3 py-3 ${i >= 3 ? "hidden lg:flex" : "flex"}`}>
               <div className="min-w-0">
-                <Link href={cardHref(item)} className="text-sm font-semibold hover:text-accent hover:underline">
+                <CategoryBadge category={item.category} />
+                <Link href={cardHref(item)} className="mt-1.5 block text-sm font-semibold hover:text-accent">
                   {item.title}
                 </Link>
-                <p className="mt-1 flex items-start gap-1.5 text-xs text-warn">
-                  <CalendarIcon width={14} height={14} className="mt-0.5 shrink-0" />
+                <p className="mt-0.5 text-xs">
                   <DeadlineText opp={item} today={today} />
                 </p>
               </div>
@@ -52,7 +69,7 @@ function ClosingSoon({ items, today }) {
           ))}
         </ul>
       ) : (
-        <p className="py-4 text-sm text-muted">Tidak ada peluang yang tutup dalam {CLOSING_SOON_DAYS} hari.</p>
+        <p className="py-3 text-sm text-muted">Tidak ada peluang yang tutup dalam {CLOSING_SOON_DAYS} hari.</p>
       )}
     </section>
   );
@@ -63,70 +80,90 @@ export default async function HomePage({ searchParams }) {
   const { profile, items, today } = await getDashboardFeed("/home");
 
   const forYou = sortOpportunities(items, "relevance").slice(0, 6);
-  const closingSoon = sortOpportunities(
-    items.filter((o) => o.deadlineStatus === "closing_soon"),
-    "deadline",
-  ).slice(0, 5);
-  const newest = sortOpportunities(items, "newest").slice(0, 5);
+  const shown = new Set(forYou.map((o) => o.id));
+  const closingAll = items.filter((o) => o.deadlineStatus === "closing_soon");
+  const closingSoon = sortOpportunities(closingAll, "deadline").slice(0, 5);
+  const isNew = (o) => {
+    const age = daysUntil(String(o.scraped_at || o.updated_at || "").slice(0, 10), today);
+    return age !== null && age >= -NEW_WINDOW_DAYS;
+  };
+  const newCount = items.filter(isNew).length;
+  const newest = sortOpportunities(items.filter((o) => !shown.has(o.id)), "newest").slice(0, 4);
   const scored = items.some((o) => o.match.scorePercent != null);
-  const list = (rows, showScore) =>
-    rows.length ? (
-      <div>
-        {rows.map((o) => (
-          <OpportunityCard key={o.id} opp={o} today={today} href={cardHref(o)} showScore={showScore} />
-        ))}
-      </div>
-    ) : null;
+  const fullName = profile.full_name?.trim() || "Mahasiswa";
 
   return (
     <>
-      <header className="mb-8 border-b border-line pb-6 sm:mb-10 sm:pb-8">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-          <div>
-            <h1 className="text-3xl font-semibold sm:text-4xl">
-              Halo, {(profile.full_name || "Mahasiswa")}
-            </h1>
-            <p className="mt-2 text-sm text-muted sm:text-base">
-              {profile.major} · semester {profile.semester}
+      <header className="mb-8">
+        <h1 className="text-title font-semibold">Halo, {fullName}</h1>
+        <p className="mt-1 text-muted">
+          {profile.major} · semester {profile.semester}. Ini peluang yang paling cocok untukmu hari ini.
+        </p>
+        <div className="mt-3 grid gap-2">
+          {welcome && <p className="rounded-inner bg-ok-soft px-3 py-2 text-sm text-ok">Profil tersimpan. Ini rekomendasi pertamamu.</p>}
+          {notice && <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">{notice}</p>}
+          {!scored && items.length > 0 && (
+            <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">
+              Skor belum bisa dihitung.{" "}
+              <Link href="/profile/edit" className="font-semibold underline">
+                Lengkapi minat atau keahlian
+              </Link>
+              .
             </p>
-          </div>
-          <Link
-            href="/explore?mode=all"
-            className="inline-flex min-h-10 items-center gap-2 rounded-inner border border-line-strong px-3 text-sm font-semibold text-accent hover:border-accent hover:bg-accent-soft"
-          >
-            {items.length} peluang aktif
-            <ArrowLeftIcon width={15} height={15} className="rotate-180" />
-          </Link>
+          )}
         </div>
-        {welcome && <p className="mt-3 text-sm text-ok">Profil tersimpan. Ini rekomendasi pertamamu.</p>}
-        {notice && <p className="mt-1 text-sm text-warn">{notice}</p>}
-        {!scored && items.length > 0 && (
-          <p className="mt-3 text-sm text-warn">
-            Skor belum bisa dihitung. <Link href="/profile/edit" className="underline">Lengkapi minat atau keahlian</Link>.
-          </p>
-        )}
+        <div className="mt-6 grid grid-cols-3 gap-3">
+          <Stat label="Peluang aktif" value={items.length} href="/explore?mode=all" />
+          <Stat label={`Baru ${NEW_WINDOW_DAYS} hari terakhir`} value={newCount} href="/explore?mode=all&sort=newest" />
+          <Stat label="Tutup ≤ 7 hari" value={closingAll.length} href={`/explore?mode=all&deadline=${CLOSING_SOON_DAYS}&sort=deadline`} />
+        </div>
       </header>
 
-      <div className="grid items-start gap-9 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:gap-12">
-        <Block
-          title="Untuk Kamu"
-          action={
-            <Link href="/explore" className="text-sm font-semibold text-accent hover:underline">
-              Lihat semua
-            </Link>
-          }
-          empty="Belum ada peluang aktif."
-        >
-          {list(forYou, true)}
-        </Block>
-
-        <div className="grid gap-8">
-          <ClosingSoon items={closingSoon} today={today} />
-          <Block title="Peluang baru" empty="Belum ada peluang baru.">
-            {list(newest, false)}
-          </Block>
+      {items.length === 0 ? (
+        <EmptyState
+          Icon={InboxIcon}
+          title="Belum ada peluang aktif"
+          body="Data baru dikumpulkan berkala dari sumber publik. Cek lagi nanti atau jelajahi kategori lain."
+          action={<Link href="/explore?mode=all" className="btn btn-secondary">Buka Jelajah</Link>}
+        />
+      ) : (
+        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-10">
+          <div className="lg:col-start-2 lg:row-start-1">
+            <ClosingSoon items={closingSoon} today={today} />
+          </div>
+          <div className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
+            <Block title="Untuk Kamu" href="/explore">
+              <div className="grid gap-3">
+                {forYou.map((o) => (
+                  <OpportunityCard key={o.id} opp={o} today={today} href={cardHref(o)} />
+                ))}
+              </div>
+            </Block>
+          </div>
+          <div className="lg:col-start-2 lg:row-start-2">
+            <ProfileCompletion profile={profile} />
+          </div>
+          <div className="lg:col-start-2 lg:row-start-3">
+            <Block title="Baru ditambahkan" href="/explore?mode=all&sort=newest">
+              {newest.length ? (
+                <ul className="divide-y divide-line rounded-outer border border-line bg-raised px-4">
+                  {newest.map((o) => (
+                    <li key={o.id} className="py-3">
+                      <CategoryBadge category={o.category} />
+                      <Link href={cardHref(o)} className="mt-1.5 block text-sm font-semibold hover:text-accent">
+                        {o.title}
+                      </Link>
+                      {o.organizer && <p className="truncate text-xs text-muted">{o.organizer}</p>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted">Semua peluang baru sudah ada di rekomendasi.</p>
+              )}
+            </Block>
+          </div>
         </div>
-      </div>
+      )}
     </>
   );
 }

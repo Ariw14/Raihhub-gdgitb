@@ -13,7 +13,7 @@ export default async function RegisterPage({ searchParams }) {
   if (session?.needsRefresh) redirect(`/auth/refresh?next=${encodeURIComponent(target)}`);
 
   return (
-    <AuthLayout title="Buat akun" subtitle="Setelah daftar, isi profil singkat agar rekomendasi langsung muncul.">
+    <AuthLayout title="Buat akun" subtitle="Setelah daftar, isi profil singkat agar rekomendasi langsung muncul." withIntro>
       <AuthForm mode="register" next={typeof next === "string" ? next : ""} />
     </AuthLayout>
   );

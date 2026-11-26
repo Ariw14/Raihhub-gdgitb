@@ -12,3 +12,9 @@ scraper/results.txt
 scraper/results.json
 scraper/results.html
 scraper/data/sources.json
+
+# Agents & Claude
+.claude/
+claude/
+.agents/
+agents/

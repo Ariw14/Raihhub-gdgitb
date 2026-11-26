@@ -6,7 +6,7 @@ Implementasi PRD [`docs/PRD.md`](../docs/PRD.md), dan abstrak tim. Pola Explore 
 raihhub/
 ├── .env.local        # rahasia, TIDAK ikut git (salinan .env scraper-service)
 ├── .env.example      # daftar variabel
-├── supabase/         # SQL: jalankan berurutan 001 → 006
+├── supabase/         # SQL: jalankan berurutan 001 → 007
 ├── scraper/          # Express: crawling, ekstraksi Gemini, embedding, API CV & profil
 └── web/              # Next.js 16 + Tailwind 4: login, onboarding, Home, Explore, Detail, Saved, Profile
 ```
@@ -28,7 +28,7 @@ raihhub/
 
 Gunakan `npm.cmd` di PowerShell bila `npm.ps1` diblokir.
 
-1. **Database**: buka Supabase → SQL Editor dan jalankan migrasi `supabase/` secara berurutan hingga `006_cv_upload_limit.sql`. Untuk database yang sudah ada, jalankan migrasi yang belum diterapkan; 006 menetapkan batas upload di bucket CV menjadi 2 MB.
+1. **Database**: buka Supabase → SQL Editor dan jalankan migrasi `supabase/` secara berurutan hingga `007_bookmark_status_notifications.sql`. Untuk database yang sudah ada, jalankan migrasi yang belum diterapkan. Migrasi `006_cv_upload_limit.sql` membatasi ukuran CV ke 2 MB; 007 menambahkan status bookmark dan notifikasi.
 2. **Scraper**:
    ```powershell
    cd raihhub/scraper

@@ -56,7 +56,7 @@ export default function CvInput({ hasCv, optional = false }) {
             type="button"
             onClick={clearFile}
             aria-label="Batalkan pilihan CV"
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-inner border border-line-strong text-muted hover:border-err hover:text-err"
+            className="btn btn-secondary btn-icon text-muted hover:border-err hover:text-err"
           >
             <XIcon width={16} height={16} />
           </button>

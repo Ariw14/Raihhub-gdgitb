@@ -17,10 +17,8 @@ function Inner({ saved, removing, compact }) {
       aria-pressed={saved}
       aria-busy={pending}
       aria-label={compact ? (pending ? label : saved ? "Hapus dari tersimpan" : "Simpan peluang") : undefined}
-      className={`inline-flex h-9 items-center gap-1.5 rounded-inner border px-3 text-sm font-medium transition-colors disabled:opacity-60 ${
-        saved
-          ? "border-accent bg-accent-soft text-accent hover:bg-accent hover:text-page"
-          : "border-line-strong text-ink hover:border-accent hover:text-accent"
+      className={`btn ${compact ? "btn-icon" : "px-3"} ${
+        saved ? "border-accent/40 bg-accent-soft text-accent hover:border-accent" : "btn-secondary"
       }`}
     >
       {pending ? <Spinner /> : <BookmarkIcon filled={saved} width={16} height={16} />}

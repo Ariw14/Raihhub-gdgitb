@@ -49,3 +49,27 @@ export async function toggleSave(formData) {
   revalidateOpportunities();
   return { ok: true, saved: !removing, error: "" };
 }
+
+const STATUSES = new Set(["ingin_dilamar", "sudah_dilamar", "favorit"]);
+
+/** Ubah status bookmark (Deadline Tracker). Butuh migrasi 007. */
+export async function setBookmarkStatus(_prev, formData) {
+  const session = await getSession();
+  if (!session?.user) return { ok: false, error: "Sesi berakhir. Silakan masuk kembali." };
+
+  const opportunityId = String(formData.get("opportunityId") || "");
+  const status = String(formData.get("status") || "");
+  if (!UUID_RE.test(opportunityId) || !STATUSES.has(status)) {
+    return { ok: false, error: "Status tidak valid." };
+  }
+
+  const { error } = await userClient(session.accessToken)
+    .from("bookmarks")
+    .update({ status })
+    .eq("user_id", session.user.id)
+    .eq("opportunity_id", opportunityId);
+
+  if (error) return { ok: false, error: "Gagal mengubah status. Coba lagi." };
+  revalidateOpportunities();
+  return { ok: true, status, error: "" };
+}
