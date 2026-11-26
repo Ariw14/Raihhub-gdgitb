@@ -27,7 +27,7 @@ export default function Wordmark({ href = "/", current = false, variant = "full"
       href={href}
       aria-current={current ? "page" : undefined}
       aria-label={variant === "icon" ? "RaihHub" : undefined}
-      className="inline-flex min-h-tap items-center gap-2 text-lg font-bold tracking-tight text-ink"
+      className="font-display inline-flex min-h-tap items-center gap-2 text-lg font-bold tracking-[-0.03em] text-ink"
     >
       <LogoMark size={size} />
       {variant === "full" && (
