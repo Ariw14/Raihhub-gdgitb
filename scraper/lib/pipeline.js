@@ -189,13 +189,17 @@ export async function processCv(userId, cvPath, { preserveSkills = false } = {})
   return cv;
 }
 
-const PROFILE_COLUMNS = "major, level, semester, interests, goals, skills, experiences, cv_skills, cv_summary, updated_at";
+const PROFILE_COLUMNS = "major, level, semester, interests, goals, preferred_categories, skills, experiences, cv_skills, cv_summary, updated_at";
 
+const CATEGORY_EMBED_LABELS = { beasiswa: "beasiswa", magang: "magang", lomba: "kompetisi" };
 const normalizeEmbeddingText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const sortedEmbeddingTerms = (values) => [...new Set(values.map(normalizeEmbeddingText).filter(Boolean))].sort();
 
 /** Isian yang sama menghasilkan teks yang sama meski urutan pemilihannya berbeda. */
 export function profileText(p) {
+  const categories = sortedEmbeddingTerms(
+    (p.preferred_categories || []).map((c) => CATEGORY_EMBED_LABELS[normalizeEmbeddingText(c)] || c),
+  );
   const interests = sortedEmbeddingTerms(p.interests || []);
   const goals = sortedEmbeddingTerms(p.goals || []);
   const manualSkills = (p.skills || [])
@@ -218,6 +222,7 @@ export function profileText(p) {
   ));
   return [
     `Jurusan ${normalizeEmbeddingText(p.major)}${p.level ? ` (${normalizeEmbeddingText(p.level)})` : ""}${p.semester ? `, semester ${p.semester}` : ""}.`,
+    categories.length ? `Kategori dicari: ${categories.join(", ")}.` : "",
     interests.length ? `Minat: ${interests.join(", ")}.` : "",
     goals.length ? `Tujuan: ${goals.join(", ")}.` : "",
     skills.length ? `Keahlian: ${skills.join(", ")}.` : "",

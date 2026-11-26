@@ -27,7 +27,7 @@ export default function ProfileCompletion({ profile, variant = "card" }) {
         <span style={{ transform: `scaleX(${percent / 100})` }} />
       </div>
       {variant === "full" && (
-        <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+        <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-1">
           {factors.map((f) => (
             <li key={f.key} className="flex items-center gap-2">
               <CheckIcon width={16} height={16} className={f.done ? "text-ok" : "text-line-strong"} />

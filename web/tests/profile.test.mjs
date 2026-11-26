@@ -6,6 +6,13 @@ import {
   validateInterestsProfile,
   validatePreferencesProfile,
 } from "../lib/domain/profile.mjs";
+import {
+  compensationsForCategories,
+  goalsForCategories,
+  pruneProfileByCategories,
+  workSystemLabelsForCategories,
+  workSystemsForCategories,
+} from "../lib/constants.mjs";
 
 const VALID_ACADEMIC = {
   full_name: "Ahnap Ramadhan",
@@ -152,4 +159,55 @@ test("normalizeProfileInput tetap menerima interests valid ketika allowedInteres
   );
   assert.equal(res.ok, true);
   assert.deepEqual(res.value.interests, ["it"]);
+});
+
+test("opsi tujuan, sistem pelaksanaan, dan kompensasi menyesuaikan kategori peluang yang diminati", () => {
+  assert.deepEqual(workSystemsForCategories(["beasiswa"]), []);
+  assert.deepEqual(compensationsForCategories(["beasiswa"]), ["pendanaan_penuh", "pendanaan_sebagian"]);
+  assert.deepEqual(compensationsForCategories(["lomba"]), ["hadiah"]);
+  assert.equal(workSystemLabelsForCategories(["lomba"]).remote, "Online");
+  assert.equal(workSystemLabelsForCategories(["magang", "lomba"]).remote, "Remote / Online");
+  assert.ok(!goalsForCategories(["lomba"]).includes("Pengalaman kerja"));
+  assert.ok(goalsForCategories(["lomba"]).includes("Prestasi & portofolio"));
+
+  const beasiswaOk = normalizeProfileInput(
+    {
+      ...VALID_ACADEMIC,
+      interests: ["it"],
+      preferred_categories: ["beasiswa"],
+      goals: ["Pendanaan kuliah"],
+      pref_work_systems: [],
+      pref_compensation: ["pendanaan_penuh"],
+      pref_scope: ["nasional"],
+    },
+    { allowedInterests: ["it"], currentYear: 2026 },
+  );
+  assert.equal(beasiswaOk.ok, true);
+  assert.deepEqual(beasiswaOk.value.pref_work_systems, []);
+
+  const lombaInvalidGoalAndComp = normalizeProfileInput(
+    {
+      ...VALID_ACADEMIC,
+      interests: ["it"],
+      preferred_categories: ["lomba"],
+      goals: ["Pengalaman kerja"],
+      pref_work_systems: ["remote"],
+      pref_compensation: ["berbayar"],
+      pref_scope: ["nasional"],
+    },
+    { allowedInterests: ["it"], currentYear: 2026 },
+  );
+  assert.equal(lombaInvalidGoalAndComp.ok, false);
+  assert.ok(lombaInvalidGoalAndComp.error.details.fieldErrors.goals);
+  assert.ok(lombaInvalidGoalAndComp.error.details.fieldErrors.pref_compensation);
+
+  const pruned = pruneProfileByCategories({
+    preferred_categories: ["lomba"],
+    goals: ["Pengalaman kerja", "Prestasi & portofolio"],
+    pref_work_systems: ["remote"],
+    pref_compensation: ["berbayar", "hadiah"],
+  });
+  assert.deepEqual(pruned.goals, ["Prestasi & portofolio"]);
+  assert.deepEqual(pruned.pref_work_systems, ["remote"]);
+  assert.deepEqual(pruned.pref_compensation, ["hadiah"]);
 });

@@ -1,4 +1,9 @@
 import { err, ok } from "./result.mjs";
+import {
+  compensationsForCategories,
+  goalsForCategories,
+  workSystemsForCategories,
+} from "../constants.mjs";
 
 const LEVELS = ["D3", "D4", "S1", "S2", "S3"];
 const CATEGORIES = ["beasiswa", "magang", "lomba"];
@@ -85,8 +90,12 @@ export function validateInterestsProfile(input, { allowedInterests = null } = {}
   const interests = hasAllowedInterests
     ? allowed(src.interests, allowedInterests)
     : freeList(src.interests, 20, 40);
-  const goals = freeList(src.goals, 8, 60);
   const preferredCategories = allowed(src.preferred_categories, CATEGORIES);
+  const allowedGoals = preferredCategories.length > 0 ? goalsForCategories(preferredCategories) : [];
+  const goals =
+    preferredCategories.length > 0
+      ? allowed(freeList(src.goals, 8, 60), allowedGoals)
+      : freeList(src.goals, 8, 60);
 
   const fieldErrors = {};
   const missing = [];
@@ -95,13 +104,16 @@ export function validateInterestsProfile(input, { allowedInterests = null } = {}
     fieldErrors.interests = "Pilih minimal satu bidang yang diminati.";
     missing.push("bidang yang diminati");
   }
-  if (goals.length === 0) {
-    fieldErrors.goals = "Pilih minimal satu tujuan pengembangan diri.";
-    missing.push("tujuan pengembangan diri");
-  }
   if (preferredCategories.length === 0) {
     fieldErrors.preferred_categories = "Pilih minimal satu kategori peluang.";
     missing.push("kategori peluang");
+  }
+  if (goals.length === 0) {
+    fieldErrors.goals =
+      preferredCategories.length === 0
+        ? "Pilih kategori peluang terlebih dahulu, lalu pilih tujuan pengembangan diri."
+        : "Pilih minimal satu tujuan pengembangan diri sesuai kategori yang diminati.";
+    missing.push("tujuan pengembangan diri");
   }
 
   return {
@@ -116,20 +128,28 @@ export function validateInterestsProfile(input, { allowedInterests = null } = {}
   };
 }
 
-export function validatePreferencesProfile(input) {
+export function validatePreferencesProfile(input, { preferredCategories = null } = {}) {
   const src = input && typeof input === "object" ? input : {};
-  const prefWorkSystems = allowed(src.pref_work_systems, WORK_SYSTEMS);
-  const prefCompensation = allowed(src.pref_compensation, COMPENSATIONS);
+  const categories = Array.isArray(preferredCategories)
+    ? allowed(preferredCategories, CATEGORIES)
+    : allowed(src.preferred_categories, CATEGORIES);
+  const hasCategories = categories.length > 0;
+
+  const allowedWorkSystems = hasCategories ? workSystemsForCategories(categories) : WORK_SYSTEMS;
+  const allowedCompensations = hasCategories ? compensationsForCategories(categories) : COMPENSATIONS;
+
+  const prefWorkSystems = allowed(src.pref_work_systems, allowedWorkSystems);
+  const prefCompensation = allowed(src.pref_compensation, allowedCompensations);
   const prefScope = allowed(src.pref_scope, SCOPES);
 
   const fieldErrors = {};
   const missing = [];
 
-  if (prefWorkSystems.length === 0) {
+  if (allowedWorkSystems.length > 0 && prefWorkSystems.length === 0) {
     fieldErrors.pref_work_systems = "Pilih minimal satu sistem pelaksanaan.";
     missing.push("sistem pelaksanaan");
   }
-  if (prefCompensation.length === 0) {
+  if (allowedCompensations.length > 0 && prefCompensation.length === 0) {
     fieldErrors.pref_compensation = "Pilih minimal satu jenis kompensasi.";
     missing.push("jenis kompensasi");
   }
@@ -155,7 +175,9 @@ export function normalizeProfileInput(input, { allowedInterests = null, currentY
 
   const basic = validateBasicProfile(input, { currentYear });
   const interestsCheck = validateInterestsProfile(input, { allowedInterests });
-  const preferencesCheck = validatePreferencesProfile(input);
+  const preferencesCheck = validatePreferencesProfile(input, {
+    preferredCategories: interestsCheck.normalized.preferred_categories,
+  });
   const missing = [...basic.missing, ...interestsCheck.missing, ...preferencesCheck.missing];
   const fieldErrors = { ...basic.fieldErrors, ...interestsCheck.fieldErrors, ...preferencesCheck.fieldErrors };
 
