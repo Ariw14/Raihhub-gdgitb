@@ -21,12 +21,56 @@ import SkillsEditor from "./profile/SkillsEditor";
 import ExperienceEditor from "./profile/ExperienceEditor";
 import CvInput from "./profile/CvInput";
 
+// `note` = kontribusi section ke skor (PARAMETER_WEIGHTS & preferenceBoost di relevance.mjs).
 const STEPS = [
-  { key: "basic", title: "Profil akademik" },
-  { key: "interests", title: "Minat & tujuan" },
-  { key: "skills", title: "Keahlian & pengalaman" },
-  { key: "preferences", title: "Preferensi" },
+  {
+    key: "basic",
+    title: "Profil akademik",
+    note: "Program studi (20%) dan semester (15%) skor. Jenjang yang tidak memenuhi syarat membuat faktor prodi nol.",
+  },
+  {
+    key: "interests",
+    title: "Minat & tujuan",
+    note: "Bidang minat bernilai 25% skor. Kategori yang kamu pilih menambah hingga 8 poin.",
+  },
+  {
+    key: "skills",
+    title: "Keahlian & pengalaman",
+    note: "Keahlian (25%) dan pengalaman (15%) skor. Keahlian dari CV ikut dihitung.",
+  },
+  {
+    key: "preferences",
+    title: "Preferensi",
+    note: "Lokasi, sistem pelaksanaan, kompensasi, dan cakupan yang cocok menambah hingga 3 poin.",
+  },
 ];
+const STEP_BY_KEY = Object.fromEntries(STEPS.map((s) => [s.key, s]));
+
+/** Onboarding: satu kolom. Edit: settings split-row (judul + kontribusi skor | panel input). */
+function FormSection({ stepKey, hidden, isEdit, children }) {
+  const { title, note } = STEP_BY_KEY[stepKey];
+  if (!isEdit) {
+    return (
+      <section hidden={hidden} className="grid gap-4">
+        <h2 className="text-heading font-semibold">{title}</h2>
+        {children}
+      </section>
+    );
+  }
+  const id = `bagian-${stepKey}`;
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid gap-4 border-t border-line pt-8 first-of-type:border-t-0 first-of-type:pt-0 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-10"
+    >
+      <div>
+        <h2 id={id} className="text-heading font-semibold">{title}</h2>
+        <p className="mt-1 text-sm text-muted">{note}</p>
+      </div>
+      <div className="grid min-w-0 gap-4 rounded-outer border border-line bg-raised p-5 sm:p-6">{children}</div>
+    </section>
+  );
+}
 
 const BASIC_STEP_INDEX = STEPS.findIndex((s) => s.key === "basic");
 const INTERESTS_STEP_INDEX = STEPS.findIndex((s) => s.key === "interests");
@@ -221,7 +265,6 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
     }
   };
 
-  const sectionClass = isEdit ? "grid gap-4 border-t border-line py-6" : "grid gap-4";
   const inputClass = (key) => `field ${activeFieldErrors[key] ? "border-err" : ""}`;
   const goalOptions = goalsForCategories(profile.preferred_categories).map((g) => ({ value: g, label: g }));
   const workSystemLabels = workSystemLabelsForCategories(profile.preferred_categories);
@@ -265,8 +308,7 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
         </div>
       )}
 
-      <section hidden={!visible("basic")} className={sectionClass}>
-        <h2 className="text-heading font-semibold">Profil akademik</h2>
+      <FormSection stepKey="basic" hidden={!visible("basic")} isEdit={isEdit}>
         <Field label="Nama lengkap" required error={activeFieldErrors.full_name}>
           <input
             name="full_name"
@@ -351,10 +393,9 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
             />
           </Field>
         </div>
-      </section>
+      </FormSection>
 
-      <section hidden={!visible("interests")} className={sectionClass}>
-        <h2 className="text-heading font-semibold">Minat & tujuan</h2>
+      <FormSection stepKey="interests" hidden={!visible("interests")} isEdit={isEdit}>
         <Chips
           legend="Bidang yang diminati"
           options={INTEREST_OPTIONS}
@@ -393,10 +434,9 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
             </p>
           </fieldset>
         )}
-      </section>
+      </FormSection>
 
-      <section hidden={!visible("skills")} className={sectionClass}>
-        <h2 className="text-heading font-semibold">Keahlian & pengalaman</h2>
+      <FormSection stepKey="skills" hidden={!visible("skills")} isEdit={isEdit}>
         <SkillsEditor
           skills={profile.skills}
           onChange={set("skills")}
@@ -440,10 +480,9 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
           onDraftChange={setExpDraft}
         />
         {!isEdit && <CvInput hasCv={hasCv} optional />}
-      </section>
+      </FormSection>
 
-      <section hidden={!visible("preferences")} className={sectionClass}>
-        <h2 className="text-heading font-semibold">Preferensi</h2>
+      <FormSection stepKey="preferences" hidden={!visible("preferences")} isEdit={isEdit}>
         <Field label="Lokasi yang diminati" hint="Pisahkan dengan koma, mis. Bandung, Jakarta, Online">
           <input
             name="pref_locations"
@@ -499,16 +538,16 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
           error={activeFieldErrors.pref_scope}
           required
         />
-      </section>
+      </FormSection>
 
-      <p role="status" aria-live="polite" className="min-h-5 text-sm text-err">
+      <p role="status" aria-live="polite" className={`min-h-5 text-sm text-err ${isEdit ? "lg:pl-[19.5rem]" : ""}`}>
         {stepError || state?.error}
       </p>
 
       <div
         className={
           isEdit
-            ? "sticky bottom-[calc(4rem+var(--safe-bottom))] z-10 -mx-gutter flex items-center gap-3 border-t border-line bg-page/95 px-gutter py-3 md:bottom-0"
+            ? "sticky bottom-[calc(4rem+var(--safe-bottom))] z-10 -mx-gutter flex items-center justify-end gap-3 border-t border-line bg-page/95 px-gutter py-3 md:bottom-0"
             : "flex items-center gap-3"
         }
       >

@@ -1,13 +1,40 @@
 import Link from "next/link";
 
-export default function Wordmark({ href = "/", current = false }) {
+/**
+ * Mark "Ascending Match Bars": tiga bilah bertingkat = bar faktor relevansi; bilah tertinggi
+ * berujung panah (meraih). Flat, tanpa gradien/bayangan; warna dari token sehingga ikut tema.
+ */
+export function LogoMark({ size = 24, className = "" }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      width={size}
+      height={size}
+      aria-hidden="true"
+      focusable="false"
+      className={`shrink-0 ${className}`}
+    >
+      <rect x="3" y="18" width="7" height="11" rx="2" className="fill-brand" />
+      <rect x="12.5" y="12" width="7" height="17" rx="2" className="fill-brand" />
+      <path d="M22 29a2 2 0 0 1-2-2V9.8L25.5 3 31 9.8V27a2 2 0 0 1-2 2Z" className="fill-accent" />
+    </svg>
+  );
+}
+
+export default function Wordmark({ href = "/", current = false, variant = "full", size = 24 }) {
   return (
     <Link
       href={href}
       aria-current={current ? "page" : undefined}
-      className="inline-flex min-h-tap items-center text-lg font-bold tracking-tight text-ink"
+      aria-label={variant === "icon" ? "RaihHub" : undefined}
+      className="inline-flex min-h-tap items-center gap-2 text-lg font-bold tracking-tight text-ink"
     >
-      Raih<span className="text-accent">Hub</span>
+      <LogoMark size={size} />
+      {variant === "full" && (
+        <span>
+          Raih<span className="text-accent">Hub</span>
+        </span>
+      )}
     </Link>
   );
 }
