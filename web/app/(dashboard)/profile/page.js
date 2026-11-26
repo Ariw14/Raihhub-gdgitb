@@ -86,9 +86,6 @@ export default async function ProfilePage({ searchParams }) {
           {cvSkills.length > 0 && (
             <p className="mb-2 text-sm">
               <span className="text-muted">Dari CV</span> · {join(cvSkills)}{" "}
-              <Link href="/profile/edit#keahlian-cv" className="text-accent hover:underline">
-                Edit keahlian CV
-              </Link>
             </p>
           )}
           {!manualSkills.size && !cvSkills.length && <p className="mb-2 text-sm text-muted">Belum ada keahlian.</p>}

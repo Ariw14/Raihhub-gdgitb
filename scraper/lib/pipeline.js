@@ -156,7 +156,7 @@ export async function logRun(startedAt, stats, note) {
     reasons: stats.reasons,
     note,
   });
-  if (error) console.log(`\n[DB] Gagal mencatat scrape_runs: ${error.message}`);
+  if (error) throw error;
 }
 
 /** Parse CV milik user lalu perbarui profil + embedding profil. */
