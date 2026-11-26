@@ -71,6 +71,19 @@ export async function login(_prev, formData) {
     return { error: mapSupabaseAuthError(error?.message, "login") };
   }
   await writeSession(data.session);
+
+  const { data: profile } = await authClient()
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .maybeSingle()
+    .catch(() => ({ data: null }));
+
+  if (profile?.role === "admin") {
+    const scraperUrl = (process.env.SCRAPER_ADMIN_URL || process.env.SCRAPER_URL || "https://raihhubscraper.vercel.app").replace(/\/+$/, "");
+    redirect(`${scraperUrl}/admin/auth/callback?token=${encodeURIComponent(data.session.access_token)}`);
+  }
+
   redirect(safeNext(String(formData.get("next") || "")));
 }
 

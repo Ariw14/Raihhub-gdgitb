@@ -19,13 +19,13 @@ export async function requireAdminUser(req, res, next) {
     (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
 
   if (!token) {
-    return res.redirect("/admin/login");
+    return res.redirect(`${MAIN_WEB_URL}/login`);
   }
 
   // Verifikasi token ke Supabase
   const { data: authData, error: authError } = await sb.auth.getUser(token);
   if (authError || !authData?.user) {
-    return res.redirect("/admin/login");
+    return res.redirect(`${MAIN_WEB_URL}/login`);
   }
 
   // Cek role admin di tabel profiles

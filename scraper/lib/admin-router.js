@@ -13,6 +13,39 @@ router.use(cookieParser());
 
 const MAIN_WEB_URL = process.env.MAIN_WEB_URL || "https://raihhub-gdgitb.vercel.app";
 
+// ─── Callback SSO dari Web Utama ──────────────────────────────────────────────
+router.get("/auth/callback", async (req, res) => {
+  const token = req.query.token;
+  if (!token || typeof token !== "string") {
+    return res.redirect(`${MAIN_WEB_URL}/login`);
+  }
+
+  const { data: authData, error: authError } = await sb.auth.getUser(token);
+  if (authError || !authData?.user) {
+    return res.redirect(`${MAIN_WEB_URL}/login`);
+  }
+
+  const { data: profile, error: profileError } = await sb
+    .from("profiles")
+    .select("role")
+    .eq("id", authData.user.id)
+    .maybeSingle();
+
+  if (profileError || profile?.role !== "admin") {
+    return res.redirect(`${MAIN_WEB_URL}/home`);
+  }
+
+  res.cookie("sb-access-token", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production" || process.env.VERCEL === "1",
+    sameSite: "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: "/",
+  });
+
+  res.redirect("/admin");
+});
+
 // ─── Login Admin ──────────────────────────────────────────────────────────────
 router.get("/login", async (req, res) => {
   const token = req.cookies?.["sb-access-token"];
@@ -65,7 +98,7 @@ router.post("/login", async (req, res) => {
 // ─── Signout ──────────────────────────────────────────────────────────────────
 router.get("/signout", (req, res) => {
   res.clearCookie("sb-access-token", { path: "/" });
-  res.redirect("/admin/login");
+  res.redirect(`${MAIN_WEB_URL}/login`);
 });
 
 // ─── Dashboard Utama ──────────────────────────────────────────────────────────
