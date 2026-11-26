@@ -4,6 +4,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { bareHost } from "./opportunity-utils.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILE = path.join(here, "..", "data", "sources.json");
@@ -52,7 +53,8 @@ export function recordSource(src, extracted) {
   const db = load();
   if (src.discovered && extracted > 0) {
     const home = new URL(src.url).origin + "/";
-    if (!BUILTIN_SOURCES.some((b) => new URL(b.url).origin + "/" === home)) {
+    const homeBare = bareHost(home);
+    if (!BUILTIN_SOURCES.some((b) => bareHost(b.url) === homeBare)) {
       const cur = db[home] || { category: src.category, extracted: 0, misses: 0, addedAt: new Date().toISOString() };
       cur.extracted += extracted;
       cur.misses = 0;

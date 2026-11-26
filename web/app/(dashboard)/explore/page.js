@@ -34,7 +34,7 @@ export default async function ExplorePage({ searchParams }) {
   const state = parseExploreState(params);
   const currentQuery = toExploreQuery(state);
   const selectedId = typeof params.opportunityId === "string" ? params.opportunityId : null;
-  const { session, items, today, selected: detail } = await getDashboardFeed(`/explore${currentQuery}`, {
+  const { session, items, today, selected: detail } = await getDashboardFeed(withOpportunityId(currentQuery, selectedId), {
     state,
     selectedId,
   });
@@ -44,7 +44,6 @@ export default async function ExplorePage({ searchParams }) {
   const selected = detail?.status === "active" && detail.deadlineStatus !== "expired" ? detail : null;
   const selectedOutsideFilter = Boolean(selected && !items.some((o) => o.id === selected.id));
 
-  // Catat kunjungan setelah respons terkirim: tidak menambah TTFB.
   if (selected) after(() => logView(session.accessToken, session.user.id, selected.id));
 
   const showScore = state.mode === "for-you";

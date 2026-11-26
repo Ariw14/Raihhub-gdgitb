@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { getSession } from "@/lib/session";
+import { getActionSession } from "@/lib/session";
 import { userClient } from "@/lib/supabase";
 import { getProfile } from "@/lib/data";
 import { INTEREST_OPTIONS } from "@/lib/constants.mjs";
@@ -12,6 +12,7 @@ import { normalizeProfileInput } from "@/lib/domain/profile.mjs";
 import { parseCv, refreshProfileEmbedding } from "@/lib/scraper";
 import { revalidateOpportunities } from "@/lib/revalidate-opportunities";
 import { cvFileError, normalizeCvSkills } from "@/lib/domain/cv.mjs";
+import { NOTICE_CODES } from "@/lib/domain/notices.mjs";
 
 const EMPTY_CV = { cv_path: null, cv_skills: [], cv_domains: [], cv_summary: null, embedding: null };
 
@@ -22,17 +23,24 @@ function revalidateProfile() {
   revalidateOpportunities();
 }
 
-async function sessionOrError() {
-  const session = await getSession();
-  return session?.user ? session : null;
+function scheduleEmbeddingRefresh(accessToken) {
+  after(async () => {
+    const res = await refreshProfileEmbedding(accessToken);
+    if (!res.ok) {
+      console.error("[Profile] Refresh embedding gagal:", res.error);
+    }
+  });
 }
 
-async function uploadAndParseCv(session, file) {
+async function validateCvFile(file) {
   if (!(file instanceof File) || file.size === 0) return { skipped: true };
   const fileError = cvFileError(file);
   if (fileError) return { error: fileError };
-  if (await file.slice(0, 5).text() !== "%PDF-") return { error: "CV harus berformat PDF." };
+  if ((await file.slice(0, 5).text()) !== "%PDF-") return { error: "CV harus berformat PDF." };
+  return { file };
+}
 
+async function uploadAndParseValidatedCv(session, file) {
   const userId = session.user.id;
   const db = userClient(session.accessToken);
   const { data: profile, error: readError } = await db.from("profiles")
@@ -43,13 +51,15 @@ async function uploadAndParseCv(session, file) {
   const cvPath = `${userId}/${randomUUID()}.pdf`;
   const bucket = db.storage.from("cv");
   const { error } = await bucket.upload(cvPath, file, { contentType: "application/pdf" });
-  if (error) return { error: `Gagal mengunggah CV: ${error.message}` };
+  if (error) {
+    console.error("[CV] Storage upload error:", error);
+    return { error: "Gagal mengunggah CV. Pastikan ukuran maksimal 2 MB lalu coba lagi." };
+  }
 
   const update = db.from("profiles").update({ ...EMPTY_CV, cv_path: cvPath }).eq("id", userId);
   const unchanged = previousPath === null ? update.is("cv_path", null) : update.eq("cv_path", previousPath);
   const { data: updated, error: profileError } = await unchanged.select("id").maybeSingle();
   if (profileError || !updated) {
-    // Jika respons update hilang, cek tautan sebelum membersihkan file baru.
     const linked = profileError
       ? await db.from("profiles").select("cv_path").eq("id", userId).maybeSingle()
       : { data: null };
@@ -66,13 +76,16 @@ async function uploadAndParseCv(session, file) {
   }
 
   const parsed = await parseCv(session.accessToken, cvPath);
-  if (!parsed.ok) warnings.push(`CV tersimpan, tetapi belum diproses (${parsed.error}).`);
-  return { parsed: parsed.ok ? parsed.value : null, warning: warnings.join(" ") };
+  if (!parsed.ok) {
+    console.error("[CV] Parse error:", parsed.error);
+    warnings.push("CV tersimpan, tetapi belum berhasil diproses otomatis.");
+    return { parsed: null, warning: warnings.join(" "), warningCode: NOTICE_CODES.CV_PARSE_FAILED };
+  }
+  return { parsed: parsed.value, warning: warnings.join(" ") };
 }
 
-/** Simpan biodata (onboarding & edit profil). CV opsional ikut diunggah. */
 export async function saveProfile(_prev, formData) {
-  const session = await sessionOrError();
+  const session = await getActionSession();
   if (!session) return { error: "Sesi berakhir. Silakan masuk lagi." };
 
   let input;
@@ -86,9 +99,13 @@ export async function saveProfile(_prev, formData) {
     return { error: result.error.message, fieldErrors: result.error.details?.fieldErrors || {} };
   }
 
+  const cvCheck = await validateCvFile(formData.get("cv"));
+  if (cvCheck.error) return { error: cvCheck.error };
+
   const db = userClient(session.accessToken);
   const mode = formData.get("mode");
-  const { data: existing, error: existingError } = await db.from("profiles")
+  const { data: existing, error: existingError } = await db
+    .from("profiles")
     .select("onboarded_at, cv_path")
     .eq("id", session.user.id)
     .maybeSingle();
@@ -101,7 +118,6 @@ export async function saveProfile(_prev, formData) {
   const profileValues = {
     ...result.value,
     onboarded_at: existing?.onboarded_at || new Date().toISOString(),
-    // Jangan gunakan vektor dari isian lama selama embedding profil dibuat ulang.
     embedding: null,
   };
   const { data: updated, error } = editingCv
@@ -109,38 +125,48 @@ export async function saveProfile(_prev, formData) {
       .update({ ...profileValues, cv_skills: normalizeCvSkills(input.cv_skills) })
       .eq("id", session.user.id).eq("cv_path", existing.cv_path).select("id").maybeSingle()
     : await db.from("profiles").upsert({ id: session.user.id, ...profileValues });
-  if (error) return { error: `Gagal menyimpan profil: ${error.message}` };
+  if (error) {
+    console.error("[Profile] Save error:", error);
+    return { error: "Gagal menyimpan profil. Coba lagi beberapa saat." };
+  }
   if (editingCv && !updated) return { error: "CV sudah diganti atau dihapus. Muat ulang profil." };
 
-  const cv = await uploadAndParseCv(session, formData.get("cv"));
+  const cv = cvCheck.skipped ? { skipped: true } : await uploadAndParseValidatedCv(session, cvCheck.file);
   if (!cv.parsed) {
-    after(async () => {
-      await refreshProfileEmbedding(session.accessToken);
-    });
+    scheduleEmbeddingRefresh(session.accessToken);
   }
 
   revalidateProfile();
-  if (cv.error) return { error: `Profil tersimpan. ${cv.error}` };
-  const notice = cv.warning ? `&notice=${encodeURIComponent(cv.warning)}` : "";
+  if (cv.error) {
+    if (mode !== "edit") {
+      redirect(`/home?welcome=1&notice=${encodeURIComponent(NOTICE_CODES.CV_UPLOAD_FAILED)}`);
+    }
+    return { error: `Profil tersimpan. ${cv.error}` };
+  }
+  const notice = cv.warningCode ? `&notice=${encodeURIComponent(cv.warningCode)}` : "";
   redirect(mode === "edit" ? `/profile?saved=1${notice}` : `/home?welcome=1${notice}`);
 }
 
-/** Unggah ulang CV dari halaman profil. */
 export async function uploadCv(_prev, formData) {
-  const session = await sessionOrError();
+  const session = await getActionSession();
   if (!session) return { error: "Sesi berakhir. Silakan masuk lagi." };
-  const cv = await uploadAndParseCv(session, formData.get("cv"));
-  if (cv.skipped) return { error: "Pilih file CV (PDF) terlebih dahulu." };
+
+  const cvCheck = await validateCvFile(formData.get("cv"));
+  if (cvCheck.skipped) return { error: "Pilih file CV (PDF) terlebih dahulu." };
+  if (cvCheck.error) return { error: cvCheck.error };
+
+  const cv = await uploadAndParseValidatedCv(session, cvCheck.file);
   if (cv.error) return { error: cv.error };
+
   revalidateProfile();
-  if (!cv.parsed) after(() => refreshProfileEmbedding(session.accessToken));
+  if (!cv.parsed) scheduleEmbeddingRefresh(session.accessToken);
   if (cv.warning) return { warning: cv.warning };
   return { notice: `CV diproses: ${cv.parsed.skills?.length || 0} keahlian terbaca.` };
 }
 
 /** Hapus satu versi CV milik akun yang sedang masuk. */
 export async function deleteCv(_prev, formData) {
-  const session = await sessionOrError();
+  const session = await getActionSession();
   if (!session) return { error: "Sesi berakhir. Silakan masuk lagi." };
 
   const userId = session.user.id;
@@ -168,23 +194,27 @@ export async function deleteCv(_prev, formData) {
   revalidateProfile();
   if (!updated) return { error: "CV tersebut sudah tidak terhubung ke profil. Periksa kembali bagian CV." };
 
-  after(() => refreshProfileEmbedding(session.accessToken));
+  scheduleEmbeddingRefresh(session.accessToken);
   return { notice: "CV berhasil dihapus." };
 }
 
 /** Proses kembali PDF yang sudah tersimpan di bucket privat. */
 export async function retryCv() {
-  const session = await sessionOrError();
+  const session = await getActionSession();
   if (!session) return { error: "Sesi berakhir. Silakan masuk lagi." };
 
   const profile = await getProfile(session.accessToken, session.user.id);
-  if (!profile?.cv_path?.startsWith(`${session.user.id}/`)) {
+  const cvPath = profile?.cv_path;
+  if (!cvPath || !cvPath.startsWith(`${session.user.id}/`)) {
     return { error: "Belum ada CV yang bisa diproses." };
   }
 
   const preserveSkills = profile.cv_summary != null || Boolean(profile.cv_skills?.length);
-  const parsed = await parseCv(session.accessToken, profile.cv_path, { preserveSkills });
-  if (!parsed.ok) return { error: `CV belum bisa diproses (${parsed.error}).` };
+  const parsed = await parseCv(session.accessToken, cvPath, { preserveSkills });
+  if (!parsed.ok) {
+    console.error("[CV] Retry parse error:", parsed.error);
+    return { error: "CV belum bisa diproses saat ini. Coba lagi beberapa saat." };
+  }
   revalidateProfile();
   return {
     notice: preserveSkills

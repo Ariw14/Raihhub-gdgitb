@@ -2,6 +2,7 @@ import Link from "next/link";
 import CvUploadForm from "@/components/CvUploadForm";
 import ProfileCompletion from "@/components/ProfileCompletion";
 import { requireProfile } from "@/lib/data";
+import { resolveNotice } from "@/lib/domain/notices.mjs";
 import { userSkillNames } from "@/lib/domain/relevance.mjs";
 import {
   CATEGORY_LABELS,
@@ -38,6 +39,7 @@ function Section({ title, children }) {
 
 export default async function ProfilePage({ searchParams }) {
   const { saved, notice } = await searchParams;
+  const noticeMessage = resolveNotice(notice);
   const { session, profile: p } = await requireProfile("/profile");
   const manualSkills = new Set(userSkillNames({ skills: p.skills }));
   const cvSkills = userSkillNames(p).filter((skill) => !manualSkills.has(skill));
@@ -58,7 +60,7 @@ export default async function ProfilePage({ searchParams }) {
           </Link>
         </div>
         {saved && <p className="rounded-inner bg-ok-soft px-3 py-2 text-sm text-ok">Profil diperbarui. Rekomendasi ikut menyesuaikan.</p>}
-        {notice && <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">{notice}</p>}
+        {noticeMessage && <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">{noticeMessage}</p>}
 
         <ProfileCompletion profile={p} variant="full" />
 

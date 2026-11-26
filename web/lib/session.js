@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { authClient } from "./supabase";
 import { measure } from "./performance";
+import { safeNext } from "./domain/safe-next.mjs";
 
 export const ACCESS_COOKIE = "rh_at";
 export const REFRESH_COOKIE = "rh_rt";
@@ -64,7 +65,23 @@ export const getSession = cache(async () => {
   return { user: data.user, accessToken };
 });
 
-const safeNext = (next) => (typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/home");
+export async function getActionSession() {
+  const session = await getSession();
+  if (session?.user) return session;
+  if (!session?.needsRefresh) return null;
+
+  const refreshToken = (await cookies()).get(REFRESH_COOKIE)?.value;
+  if (!refreshToken) return null;
+
+  const { data, error } = await authClient().auth.refreshSession({ refresh_token: refreshToken });
+  if (error || !data?.session?.user) {
+    await clearSession();
+    return null;
+  }
+
+  await writeSession(data.session);
+  return { user: data.session.user, accessToken: data.session.access_token };
+}
 
 /** Wajib login. `nextPath` = halaman tujuan setelah refresh/login. */
 export async function requireSession(nextPath) {

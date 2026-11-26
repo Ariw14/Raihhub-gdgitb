@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import {
   activityBoost,
   buildMatchVector,
+  majorMatches,
   preferenceBoost,
   classifyRelevanceScore,
   computeRelevance,
   scaleSimilarity,
   scoreOpportunity,
+  skillMatches,
 } from "../lib/domain/relevance.mjs";
 
 test("PRD §6.4: contoh magang Backend Developer menghasilkan 94,5% Sangat Relevan", () => {
@@ -125,4 +127,62 @@ test("Preferensi hanya penguat kecil (maks 3 poin) dan tidak menyaring", () => {
   assert.equal(preferenceBoost(profile, { category: "magang" }), 2);
   assert.equal(preferenceBoost(profile, { category: "magang", work_system: "remote", location: "Kota Bandung" }), 3);
   assert.equal(preferenceBoost({}, { category: "magang" }), 0);
+});
+
+test("skillMatches & majorMatches memakai token boundary (dukung C/R, cegah false positive)", () => {
+  assert.equal(skillMatches("c", "c"), true);
+  assert.equal(skillMatches("r", "r"), true);
+  assert.equal(skillMatches("c/c++", "c"), true);
+  assert.equal(skillMatches("css", "c"), false);
+  assert.equal(skillMatches("javascript", "java"), false);
+  assert.equal(skillMatches("nosql", "sql"), false);
+  assert.equal(skillMatches("digital marketing", "git"), false);
+  assert.equal(skillMatches("react native", "react"), true);
+
+  assert.equal(majorMatches("Statistika", "TI"), false);
+  assert.equal(majorMatches("Pertanian", "TI"), false);
+  assert.equal(majorMatches("Teknik Informatika", "Informatika"), true);
+  assert.equal(majorMatches("TI", "TI"), true);
+});
+
+test("eligible_levels, cv_domains, skill level, dan tidak triple-count embedding", () => {
+  const d3Student = {
+    level: "D3",
+    major: "Teknik Informatika",
+    semester: 4,
+    interests: ["it"],
+    cv_domains: ["data_ai"],
+    skills: [{ name: "python", level: "pemula" }],
+    experiences: [{ kind: "proyek", title: "Web app" }],
+  };
+  const s2Opp = {
+    domains: ["data_ai"],
+    tags: ["python"],
+    eligible_levels: ["S2", "S3"],
+    eligible_majors: ["Informatika"],
+    is_general: false,
+    experience_expected: [],
+    similarity: 0.8,
+  };
+  const { vector } = buildMatchVector(d3Student, s2Opp, { data_ai: "Data & AI" });
+  assert.equal(vector.studyProgram, 0);
+  assert.equal(vector.interest, 1);
+  assert.equal(vector.experience, null);
+
+  const mahirStudent = { ...d3Student, level: "S1", skills: [{ name: "python", level: "mahir" }] };
+  const s1Opp = { domains: ["it"], tags: ["python"], eligible_levels: ["S1"], similarity: null };
+  const pemulaScore = buildMatchVector({ ...d3Student, level: "S1" }, s1Opp).vector.skills;
+  const mahirScore = buildMatchVector(mahirStudent, s1Opp).vector.skills;
+  assert.ok(mahirScore > pemulaScore);
+});
+
+test("buildRationale memakai tata bahasa Indonesia natural untuk 3 alasan", () => {
+  const res = computeRelevance(
+    { interest: 1, skills: 1, studyProgram: 1, semester: null, experience: null },
+    { skillLabel: "Python", interestLabel: "Data & AI", studyProgramLabel: "Informatika" },
+  );
+  assert.equal(
+    res.value.rationale,
+    "Direkomendasikan karena sesuai dengan keahlian Python, minat Data & AI, dan program studi Informatika.",
+  );
 });

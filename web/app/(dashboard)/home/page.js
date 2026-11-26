@@ -8,6 +8,7 @@ import { ArrowRightIcon, ClockIcon, InboxIcon } from "@/components/Icons";
 import { getDashboardFeed } from "@/lib/data";
 import { CLOSING_SOON_DAYS, daysUntil } from "@/lib/domain/deadline.mjs";
 import { sortOpportunities } from "@/lib/domain/explore.mjs";
+import { resolveNotice } from "@/lib/domain/notices.mjs";
 
 export const metadata = { title: "Beranda" };
 
@@ -77,7 +78,8 @@ function ClosingSoon({ items, today }) {
 
 export default async function HomePage({ searchParams }) {
   const { welcome, notice } = await searchParams;
-  const { profile, items, today } = await getDashboardFeed("/home");
+  const noticeMessage = resolveNotice(notice);
+  const { profile, items, today, totalActive } = await getDashboardFeed("/home");
 
   const forYou = sortOpportunities(items, "relevance").slice(0, 6);
   const shown = new Set(forYou.map((o) => o.id));
@@ -88,7 +90,12 @@ export default async function HomePage({ searchParams }) {
     return age !== null && age >= -NEW_WINDOW_DAYS;
   };
   const newCount = items.filter(isNew).length;
-  const newest = sortOpportunities(items.filter((o) => !shown.has(o.id)), "newest").slice(0, 4);
+  const newestPool = sortOpportunities(
+    items.filter((o) => !shown.has(o.id)),
+    "newest",
+  );
+  const relevantNewest = newestPool.filter((o) => (o.match.scorePercent ?? 0) >= 60);
+  const newest = (relevantNewest.length >= 3 ? relevantNewest : newestPool).slice(0, 4);
   const scored = items.some((o) => o.match.scorePercent != null);
   const fullName = profile.full_name?.trim() || "Mahasiswa";
 
@@ -101,7 +108,7 @@ export default async function HomePage({ searchParams }) {
         </p>
         <div className="mt-3 grid gap-2">
           {welcome && <p className="rounded-inner bg-ok-soft px-3 py-2 text-sm text-ok">Profil tersimpan. Ini rekomendasi pertamamu.</p>}
-          {notice && <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">{notice}</p>}
+          {noticeMessage && <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">{noticeMessage}</p>}
           {!scored && items.length > 0 && (
             <p className="rounded-inner bg-warn-soft px-3 py-2 text-sm text-warn">
               Skor belum bisa dihitung.{" "}
@@ -113,7 +120,7 @@ export default async function HomePage({ searchParams }) {
           )}
         </div>
         <div className="mt-6 grid grid-cols-3 gap-3">
-          <Stat label="Peluang aktif" value={items.length} href="/explore?mode=all" />
+          <Stat label="Peluang aktif" value={totalActive} href="/explore?mode=all" />
           <Stat label={`Baru ${NEW_WINDOW_DAYS} hari terakhir`} value={newCount} href="/explore?mode=all&sort=newest" />
           <Stat label="Tutup ≤ 7 hari" value={closingAll.length} href={`/explore?mode=all&deadline=${CLOSING_SOON_DAYS}&sort=deadline`} />
         </div>

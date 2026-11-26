@@ -1,14 +1,14 @@
 "use server";
 
 import { after } from "next/server";
-import { getSession } from "@/lib/session";
+import { getActionSession } from "@/lib/session";
 import { revalidateOpportunities } from "@/lib/revalidate-opportunities";
 import { userClient } from "@/lib/supabase";
 
-const UUID_RE = /^[0-9a-f-]{36}$/i;
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export async function toggleSave(formData) {
-  const session = await getSession();
+  const session = await getActionSession();
   if (!session?.user) {
     return { ok: false, error: "Sesi berakhir. Silakan muat ulang atau masuk kembali." };
   }
@@ -52,9 +52,8 @@ export async function toggleSave(formData) {
 
 const STATUSES = new Set(["ingin_dilamar", "sudah_dilamar", "favorit"]);
 
-/** Ubah status bookmark (Deadline Tracker). Butuh migrasi 007. */
 export async function setBookmarkStatus(_prev, formData) {
-  const session = await getSession();
+  const session = await getActionSession();
   if (!session?.user) return { ok: false, error: "Sesi berakhir. Silakan masuk kembali." };
 
   const opportunityId = String(formData.get("opportunityId") || "");
