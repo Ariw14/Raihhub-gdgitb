@@ -1,31 +1,23 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
-  CATEGORY_LABELS,
   COMPENSATION_LABELS,
   DOMAIN_LABELS,
   WORK_SYSTEM_LABELS,
 } from "@/lib/constants.mjs";
-import { parseExploreState, toExploreQuery } from "@/lib/domain/explore.mjs";
-import { SearchIcon, XIcon } from "./Icons";
+import { EDUCATION_LEVELS, toExploreQuery } from "@/lib/domain/explore.mjs";
+import ExploreFilterForm from "./ExploreFilterForm";
+import { FilterIcon, SearchIcon, XIcon } from "./Icons";
 
-const SORT_LABELS = { relevance: "Relevansi", deadline: "Tenggat terdekat", newest: "Terbaru" };
+export const SORT_LABELS = { relevance: "Relevansi", deadline: "Tenggat terdekat", newest: "Terbaru" };
 const DEADLINE_LABELS = { "7": "≤ 7 hari", "30": "≤ 30 hari", "90": "≤ 90 hari" };
+const LEVEL_LABELS = Object.fromEntries(EDUCATION_LEVELS.map((l) => [l, l]));
 const DOMAIN_FILTER_OPTIONS = Object.fromEntries(Object.entries(DOMAIN_LABELS).filter(([k]) => k !== "umum"));
 
-function SelectField({ name, label, value, options, anyLabel = "Semua", onChange }) {
+function Select({ name, label, value, options, anyLabel = "Semua" }) {
   return (
     <label className="grid gap-1 text-xs font-medium text-muted">
       {label}
-      <select
-        name={name}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="field h-9 py-1 text-sm"
-      >
+      <select name={name} defaultValue={value} className="field text-sm text-ink">
         {anyLabel !== null && <option value="">{anyLabel}</option>}
         {Object.entries(options).map(([v, l]) => (
           <option key={v} value={v}>
@@ -37,174 +29,111 @@ function SelectField({ name, label, value, options, anyLabel = "Semua", onChange
   );
 }
 
+function Input({ name, label, value, ...props }) {
+  return (
+    <label className="grid gap-1 text-xs font-medium text-muted">
+      {label}
+      <input name={name} defaultValue={value ?? ""} className="field text-sm text-ink" {...props} />
+    </label>
+  );
+}
+
+/** Chip filter aktif: tiap chip = Link yang menghapus satu filter (tanpa JS). */
+function ActiveChips({ state }) {
+  const chips = [
+    state.q && ["q", `“${state.q}”`],
+    state.location && ["location", state.location],
+    state.workSystem && ["workSystem", WORK_SYSTEM_LABELS[state.workSystem]],
+    state.level && ["level", `Jenjang ${state.level}`],
+    state.semester && ["semester", `Semester ${state.semester}`, null],
+    state.compensation && ["compensation", COMPENSATION_LABELS[state.compensation]],
+    state.deadline && ["deadline", `Tenggat ${DEADLINE_LABELS[state.deadline]}`],
+    state.domain && ["domain", DOMAIN_LABELS[state.domain] || state.domain],
+  ].filter(Boolean);
+  if (!chips.length) return null;
+  return (
+    <ul aria-label="Filter aktif" className="flex flex-wrap gap-2">
+      {chips.map(([key, label, empty = ""]) => (
+        <li key={key}>
+          <Link
+            href={`/explore${toExploreQuery(state, { [key]: empty, page: 1 })}`}
+            scroll={false}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-accent-soft pl-3 pr-2 text-xs font-medium text-accent hover:bg-accent hover:text-on-accent"
+          >
+            {label}
+            <XIcon width={13} height={13} />
+            <span className="sr-only">Hapus filter</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function ExploreFilters({ state, total }) {
-  const router = useRouter();
-  const [draft, setDraft] = useState({
-    q: state.q,
-    category: state.category,
-    domain: state.domain,
-    semester: state.semester ? String(state.semester) : "",
-    location: state.location,
-    workSystem: state.workSystem,
-    compensation: state.compensation,
-    deadline: state.deadline,
-    sort: state.sort,
-  });
-
-  const activeFilterCount = [
-    state.category,
-    state.domain,
-    state.semester,
-    state.location,
-    state.workSystem,
-    state.compensation,
-    state.deadline,
-  ].filter(Boolean).length;
-
-  const [filtersOpen, setFiltersOpen] = useState(activeFilterCount > 0);
-  const hasAnyFilter = activeFilterCount > 0 || Boolean(state.q);
-  const resetHref = `/explore${toExploreQuery(parseExploreState({ mode: state.mode }))}`;
-
-  const updateDraft = (key) => (value) => setDraft((prev) => ({ ...prev, [key]: value }));
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const parsedSemester = Number(draft.semester);
-    const nextState = {
-      ...state,
-      q: draft.q.trim(),
-      category: draft.category,
-      domain: draft.domain,
-      semester: Number.isInteger(parsedSemester) && parsedSemester >= 1 && parsedSemester <= 14 ? parsedSemester : null,
-      location: draft.location.trim(),
-      workSystem: draft.workSystem,
-      compensation: draft.compensation,
-      deadline: draft.deadline,
-      sort: draft.sort,
-      page: 1,
-    };
-    router.push(`/explore${toExploreQuery(nextState)}`, { scroll: false });
-  };
+  const moreCount = [state.domain, state.semester, state.compensation, state.level, state.workSystem].filter(Boolean).length;
+  const hasAny = moreCount > 0 || state.q || state.location || state.deadline || state.category;
+  const resetHref = `/explore${toExploreQuery({ mode: state.mode, page: 1 }, {})}`;
 
   return (
-    <form onSubmit={handleSubmit} className="mb-4 grid gap-3 border-y border-line py-4">
-      <div className="flex gap-2">
-        <label className="relative block min-w-0 flex-1">
-          <span className="sr-only">Cari peluang</span>
-          <SearchIcon className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            name="q"
-            value={draft.q}
-            onChange={(e) => updateDraft("q")(e.target.value)}
-            placeholder="Cari nama peluang, penyelenggara, bidang, atau keahlian"
-            className="field field-search"
-          />
-          {draft.q && (
-            <button
-              type="button"
-              onClick={() => updateDraft("q")("")}
-              aria-label="Hapus kata kunci"
-              className="absolute end-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-surface hover:text-ink"
-            >
-              <XIcon width={14} height={14} />
-            </button>
-          )}
-        </label>
-        <button
-          type="button"
-          onClick={() => setFiltersOpen((open) => !open)}
-          aria-expanded={filtersOpen}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-inner border border-line-strong px-3 text-sm font-medium hover:border-accent hover:text-accent lg:hidden"
-        >
-          Filter
-          {activeFilterCount > 0 && (
-            <span className="tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-page">
-              {activeFilterCount}
+    <div className="mb-5 grid gap-3 rounded-outer border border-line bg-raised p-4">
+      <ExploreFilterForm
+        controls={
+          <>
+            {hasAny && (
+              <Link href={resetHref} scroll={false} className="btn btn-quiet px-3">
+                Reset
+              </Link>
+            )}
+            <p className="ml-auto text-sm text-muted">
+              <span className="tabular font-semibold text-ink">{total}</span> peluang
+            </p>
+          </>
+        }
+      >
+        <input type="hidden" name="mode" value={state.mode === "all" ? "all" : ""} />
+        <input type="hidden" name="category" value={state.category} />
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] lg:items-end">
+          <label className="grid gap-1 text-xs font-medium text-muted">
+            Cari
+            <span className="relative block">
+              <SearchIcon className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                name="q"
+                defaultValue={state.q}
+                placeholder="Nama peluang, penyelenggara, bidang, keahlian"
+                className="field ps-10 pe-9 text-sm text-ink"
+              />
             </span>
-          )}
-        </button>
-      </div>
+          </label>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:contents">
+            <Input name="location" label="Lokasi" value={state.location} placeholder="mis. Bandung" />
+            <Select name="deadline" label="Tenggat" value={state.deadline} options={DEADLINE_LABELS} />
+            <Select name="sort" label="Urutkan" value={state.sort} options={SORT_LABELS} anyLabel={null} />
+          </div>
+        </div>
 
-      <div className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-3 sm:grid-cols-4 lg:grid lg:grid-cols-8`}>
-        <SelectField
-          name="category"
-          label="Kategori"
-          value={draft.category}
-          options={CATEGORY_LABELS}
-          onChange={updateDraft("category")}
-        />
-        <SelectField
-          name="domain"
-          label="Bidang"
-          value={draft.domain}
-          options={DOMAIN_FILTER_OPTIONS}
-          onChange={updateDraft("domain")}
-        />
-        <label className="grid gap-1 text-xs font-medium text-muted">
-          Semester
-          <input
-            name="semester"
-            type="number"
-            min={1}
-            max={14}
-            value={draft.semester}
-            onChange={(e) => updateDraft("semester")(e.target.value)}
-            className="field h-9 py-1 text-sm"
-          />
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-muted">
-          Lokasi
-          <input
-            name="location"
-            value={draft.location}
-            onChange={(e) => updateDraft("location")(e.target.value)}
-            className="field h-9 py-1 text-sm"
-          />
-        </label>
-        <SelectField
-          name="workSystem"
-          label="Pelaksanaan"
-          value={draft.workSystem}
-          options={WORK_SYSTEM_LABELS}
-          onChange={updateDraft("workSystem")}
-        />
-        <SelectField
-          name="compensation"
-          label="Kompensasi"
-          value={draft.compensation}
-          options={COMPENSATION_LABELS}
-          onChange={updateDraft("compensation")}
-        />
-        <SelectField
-          name="deadline"
-          label="Tenggat"
-          value={draft.deadline}
-          options={DEADLINE_LABELS}
-          onChange={updateDraft("deadline")}
-        />
-        <SelectField
-          name="sort"
-          label="Urutkan"
-          value={draft.sort}
-          options={SORT_LABELS}
-          anyLabel={null}
-          onChange={updateDraft("sort")}
-        />
-      </div>
-
-      <div className="flex items-center gap-3">
-        <button type="submit" className="h-9 rounded-inner bg-accent px-4 text-sm font-semibold text-page hover:bg-accent-hover">
-          Terapkan
-        </button>
-        {hasAnyFilter && (
-          <Link href={resetHref} scroll={false} className="text-sm text-muted hover:text-ink">
-            Reset filter
-          </Link>
-        )}
-        <span className="ml-auto text-sm text-muted">
-          <span className="tabular">{total}</span> peluang
-        </span>
-      </div>
-    </form>
+        <details className="group" open={moreCount > 0}>
+          <summary className="inline-flex min-h-tap items-center gap-2 rounded-inner text-sm font-medium text-muted hover:text-ink">
+            <FilterIcon width={16} height={16} />
+            Filter lainnya
+            {moreCount > 0 && (
+              <span className="tabular inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-on-accent">
+                {moreCount}
+              </span>
+            )}
+          </summary>
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <Select name="workSystem" label="Sistem pelaksanaan" value={state.workSystem} options={WORK_SYSTEM_LABELS} />
+            <Select name="level" label="Jenjang pendidikan" value={state.level} options={LEVEL_LABELS} />
+            <Input name="semester" label="Semester" value={state.semester ?? ""} type="number" min={1} max={14} inputMode="numeric" />
+            <Select name="compensation" label="Kompensasi" value={state.compensation} options={COMPENSATION_LABELS} />
+            <Select name="domain" label="Bidang" value={state.domain} options={DOMAIN_FILTER_OPTIONS} />
+          </div>
+        </details>
+      </ExploreFilterForm>
+      <ActiveChips state={state} />
+    </div>
   );
 }

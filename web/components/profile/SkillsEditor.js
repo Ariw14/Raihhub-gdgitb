@@ -59,7 +59,7 @@ export default function SkillsEditor({ skills, onChange, draft, onDraftChange })
         <button
           type="button"
           onClick={add}
-          className="inline-flex h-10 items-center justify-center gap-1 rounded-inner border border-line-strong px-3 text-sm hover:border-accent hover:text-accent"
+          className="btn btn-secondary gap-1 px-3"
         >
           <PlusIcon width={16} height={16} /> Tambah
         </button>
@@ -68,13 +68,13 @@ export default function SkillsEditor({ skills, onChange, draft, onDraftChange })
       {skills.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {skills.map((s) => (
-            <li key={s.name} className="flex h-8 items-center gap-1.5 rounded-full border border-line pl-3 pr-1 text-sm">
+            <li key={s.name} className="flex min-h-9 items-center gap-1.5 rounded-full bg-surface pl-3 pr-1 text-sm">
               {s.name} <span className="text-xs text-muted">· {SKILL_LEVELS[s.level]}</span>
               <button
                 type="button"
                 aria-label={`Hapus ${s.name}`}
                 onClick={() => onChange(skills.filter((x) => x.name !== s.name))}
-                className="grid h-6 w-6 place-items-center rounded-full text-muted hover:bg-surface hover:text-err"
+                className="grid size-7 place-items-center rounded-full text-muted hover:bg-page hover:text-err"
               >
                 <XIcon width={14} height={14} />
               </button>

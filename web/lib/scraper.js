@@ -1,7 +1,7 @@
 import "server-only";
 import "./env.js";
 
-const SCRAPER_URL = process.env.SCRAPER_URL || `http://localhost:${process.env.PORT || 5000}`;
+const SCRAPER_URL = (process.env.SCRAPER_URL || "http://127.0.0.1:5001").replace(/\/+$/, "");
 
 /** Panggil endpoint scraper atas nama user (scraper memverifikasi JWT-nya sendiri). */
 async function call(path, accessToken, body, timeoutMs) {
@@ -20,6 +20,7 @@ async function call(path, accessToken, body, timeoutMs) {
   }
 }
 
-export const refreshProfileEmbedding = (accessToken) => call("/profile/refresh", accessToken, {}, 15_000);
+export const refreshProfileEmbedding = (accessToken) => call("/profile/refresh", accessToken, {}, 65_000);
 
-export const parseCv = (accessToken, cvPath) => call("/cv/parse", accessToken, { cvPath }, 120_000);
+export const parseCv = (accessToken, cvPath, { preserveSkills = false } = {}) =>
+  call("/cv/parse", accessToken, { cvPath, preserveSkills }, 120_000);

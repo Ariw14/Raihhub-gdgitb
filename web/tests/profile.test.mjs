@@ -144,3 +144,12 @@ test("normalizeProfileInput melakukan deduplikasi skill, filter interest, dan me
   assert.ok(errRes.error.details.fieldErrors.university);
   assert.ok(errRes.error.details.fieldErrors.interests);
 });
+
+test("normalizeProfileInput tetap menerima interests valid ketika allowedInterests tidak dikirim", () => {
+  const res = normalizeProfileInput(
+    { ...VALID_ACADEMIC, ...VALID_INTERESTS, ...VALID_PREFERENCES },
+    { currentYear: 2026 },
+  );
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.value.interests, ["it"]);
+});

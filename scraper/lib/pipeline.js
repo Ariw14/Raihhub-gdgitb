@@ -1,17 +1,18 @@
 import { sb } from "./supabase.js";
 import { cleanHtml, extractOpportunity, parseCv, NEWS_TITLE_RE } from "./extract.js";
+import { embed } from "./embed.js";
+import { assertValidPdfBuffer, CvValidationError, isUserCvPath } from "./cv-guard.js";
+import { bareHost, escapeIlike, isDuplicateOpportunity, todayInJakarta } from "./opportunity-utils.js";
 
 const OPEN_CALL_RE = /pendaftaran|dibuka|open registration|open recruitment|call for|deadline|batas akhir|lowongan|syarat|cara daftar/i;
-import { embed } from "./embed.js";
+export { CvValidationError, isUserCvPath };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// "Halaman resmi" yang ternyata situs agregator itu sendiri bukan halaman resmi
 function officialUrl(u, sourceUrl) {
   const v = validUrl(u);
   if (!v) return null;
-  const bare = (x) => new URL(x).host.replace(/^www\./, "");
-  return bare(v) === bare(sourceUrl) ? null : v;
+  return bareHost(v) === bareHost(sourceUrl) ? null : v;
 }
 
 function validUrl(u) {
@@ -39,13 +40,11 @@ async function removeIfExists(url, existing, stats) {
   if (!error) stats.removed++;
 }
 
-/**
- * Proses satu halaman: clean → dedup → ekstraksi AI → embedding → upsert.
- * Mengembalikan baris yang disimpan, atau null bila dilewati.
- */
 export async function processPage(url, html, stats) {
   stats.pages++;
   const { title, text, links, hash } = cleanHtml(html, url);
+
+  if (text.length < 300) return skip(stats, "teks_pendek");
 
   const { data: existing, error: selErr } = await sb
     .from("opportunities")
@@ -54,15 +53,11 @@ export async function processPage(url, html, stats) {
     .maybeSingle();
   if (selErr) throw selErr;
 
-  if (text.length < 300) return skip(stats, "teks_pendek");
-
-  // Berita juara/prestasi yang jelas → buang tanpa memanggil LLM
   if (NEWS_TITLE_RE.test(title) && !OPEN_CALL_RE.test(title)) {
     await removeIfExists(url, existing, stats);
     return skip(stats, "berita_prestasi");
   }
 
-  // Dedup: konten tidak berubah sejak scraping terakhir → tidak perlu panggil LLM lagi
   if (existing?.content_hash === hash) return skip(stats, "tidak_berubah");
 
   const result = await extractOpportunity({ url, text, links });
@@ -72,19 +67,17 @@ export async function processPage(url, html, stats) {
   }
   const opp = result.data;
 
-  // Sudah lewat: deadline sebelum hari ini, atau tanpa deadline tapi semua tahun yang
-  // disebut (URL/judul) sudah lampau, mis. lowongan /2025/06/ yang dibaca Nov 2026
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInJakarta();
+  const currentYear = Number(today.slice(0, 4));
   const years = `${url} ${opp.title}`.match(/20\d{2}/g)?.map(Number) || [];
   const stale =
     (DATE_RE.test(opp.deadline ?? "") && opp.deadline < today) ||
-    (!opp.deadline && years.length > 0 && Math.max(...years) < new Date().getFullYear());
+    (!opp.deadline && years.length > 0 && Math.max(...years) < currentYear);
   if (stale) {
     await removeIfExists(url, existing, stats);
     return skip(stats, "kedaluwarsa");
   }
 
-  // Untuk siswa sekolah, bukan mahasiswa (Gemini kadang tetap meloloskan)
   const levels = opp.eligible_levels || [];
   if (
     levels.length === 0 &&
@@ -97,14 +90,15 @@ export async function processPage(url, html, stats) {
     return skip(stats, "bukan_mahasiswa");
   }
 
-  // Duplikat: peluang yang sama dari URL lain (judul + penyelenggara sama)
-  const { data: dup } = await sb
+  const { data: dupCandidates, error: dupErr } = await sb
     .from("opportunities")
-    .select("id")
-    .ilike("title", opp.title.replace(/[%_]/g, ""))
+    .select("id, title, organizer, category")
+    .eq("category", opp.category)
+    .ilike("title", escapeIlike(opp.title))
     .neq("source_url", url)
-    .limit(1);
-  if (dup?.length) {
+    .limit(10);
+  if (dupErr) throw dupErr;
+  if (isDuplicateOpportunity(opp, dupCandidates)) {
     await removeIfExists(url, existing, stats);
     return skip(stats, "duplikat");
   }
@@ -121,7 +115,7 @@ export async function processPage(url, html, stats) {
     ...fields,
     min_semester: semesterRangeValid ? fields.min_semester : null,
     max_semester: semesterRangeValid ? fields.max_semester : null,
-    tags: [...new Set(fields.tags.map((t) => t.toLowerCase().trim()))],
+    tags: [...new Set(fields.tags.map((t) => t.toLowerCase().trim()).filter(Boolean))],
     deadline: DATE_RE.test(fields.deadline ?? "") ? fields.deadline : null,
     registration_url: validUrl(fields.registration_url),
     official_url: officialUrl(fields.official_url, url),
@@ -156,24 +150,37 @@ export async function logRun(startedAt, stats, note) {
     reasons: stats.reasons,
     note,
   });
-  if (error) console.log(`\n[DB] Gagal mencatat scrape_runs: ${error.message}`);
+  if (error) throw error;
 }
 
-/** Parse CV milik user lalu perbarui profil + embedding profil. */
-export async function processCv(userId, cvPath) {
-  if (!cvPath.startsWith(`${userId}/`)) throw new Error("cv_path harus berada di folder milik user");
+export async function processCv(userId, cvPath, { preserveSkills = false } = {}) {
+  if (!isUserCvPath(userId, cvPath)) {
+    throw new CvValidationError("Path CV tidak valid.");
+  }
 
   const { data: file, error: dlErr } = await sb.storage.from("cv").download(cvPath);
   if (dlErr) throw dlErr;
-  const cv = await parseCv(Buffer.from(await file.arrayBuffer()));
+  const pdfBuffer = Buffer.from(await file.arrayBuffer());
+  assertValidPdfBuffer(pdfBuffer);
+
+  const cv = await parseCv(pdfBuffer);
   if (!cv) return null;
 
-  const cvSkills = [...new Set(cv.skills.map((s) => s.toLowerCase().trim()))];
-  const { error } = await sb
+  const cvSkills = [...new Set(cv.skills.map((s) => s.toLowerCase().trim()).filter(Boolean))];
+  const { data: updated, error } = await sb
     .from("profiles")
-    .update({ cv_path: cvPath, cv_skills: cvSkills, cv_domains: cv.domains, cv_summary: cv.summary })
-    .eq("id", userId);
+    .update({
+      ...(preserveSkills ? {} : { cv_skills: cvSkills }),
+      cv_domains: cv.domains,
+      cv_summary: cv.summary,
+      embedding: null,
+    })
+    .eq("id", userId)
+    .eq("cv_path", cvPath)
+    .select("id")
+    .maybeSingle();
   if (error) throw error;
+  if (!updated) throw new Error("CV sudah diganti atau dihapus.");
 
   await refreshProfileEmbedding(userId);
   return cv;
@@ -181,37 +188,70 @@ export async function processCv(userId, cvPath) {
 
 const PROFILE_COLUMNS = "major, level, semester, interests, goals, skills, experiences, cv_skills, cv_summary, updated_at";
 
-/** Teks profil untuk embedding: minat, keahlian, dan pengalaman (PRD §6.2, abstrak §6). */
+const normalizeEmbeddingText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+const sortedEmbeddingTerms = (values) => [...new Set(values.map(normalizeEmbeddingText).filter(Boolean))].sort();
+
+/** Isian yang sama menghasilkan teks yang sama meski urutan pemilihannya berbeda. */
 export function profileText(p) {
-  const skillNames = (p.skills || []).map((s) => s.name).filter(Boolean);
-  const allSkills = [...new Set([...skillNames, ...(p.cv_skills || [])])];
-  const experiences = (p.experiences || [])
-    .map((e) => [e.kind, e.title, e.description].filter(Boolean).join(": "))
-    .filter(Boolean);
+  const interests = sortedEmbeddingTerms(p.interests || []);
+  const goals = sortedEmbeddingTerms(p.goals || []);
+  const manualSkills = (p.skills || [])
+    .filter((s) => (typeof s === "string" ? s : s?.name))
+    .map((s) => {
+      if (typeof s === "string") return normalizeEmbeddingText(s);
+      const name = normalizeEmbeddingText(s.name);
+      const level = normalizeEmbeddingText(s.level);
+      return level ? `${name} (${level})` : name;
+    });
+  const manualNames = new Set(
+    (p.skills || []).map((s) => normalizeEmbeddingText(typeof s === "string" ? s : s?.name)).filter(Boolean),
+  );
+  const cvOnlySkills = (p.cv_skills || [])
+    .map(normalizeEmbeddingText)
+    .filter((s) => s && !manualNames.has(s));
+  const skills = [...new Set([...manualSkills, ...cvOnlySkills])].sort();
+  const experiences = sortedEmbeddingTerms((p.experiences || []).map((e) =>
+    [e?.kind, e?.title, e?.description].map(normalizeEmbeddingText).filter(Boolean).join(": "),
+  ));
   return [
-    `Jurusan ${p.major}${p.level ? ` (${p.level})` : ""}${p.semester ? `, semester ${p.semester}` : ""}.`,
-    p.interests?.length ? `Minat: ${p.interests.join(", ")}.` : "",
-    p.goals?.length ? `Tujuan: ${p.goals.join(", ")}.` : "",
-    allSkills.length ? `Keahlian: ${allSkills.join(", ")}.` : "",
+    `Jurusan ${normalizeEmbeddingText(p.major)}${p.level ? ` (${normalizeEmbeddingText(p.level)})` : ""}${p.semester ? `, semester ${p.semester}` : ""}.`,
+    interests.length ? `Minat: ${interests.join(", ")}.` : "",
+    goals.length ? `Tujuan: ${goals.join(", ")}.` : "",
+    skills.length ? `Keahlian: ${skills.join(", ")}.` : "",
     experiences.length ? `Pengalaman: ${experiences.join("; ")}.` : "",
-    p.cv_summary || "",
+    normalizeEmbeddingText(p.cv_summary),
   ]
     .filter(Boolean)
     .join(" ");
 }
 
-/** Buat/perbarui embedding profil dari biodata (+ hasil CV bila ada). */
-export async function refreshProfileEmbedding(userId) {
-  const { data: p, error } = await sb.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single();
+async function readEmbeddingProfile(userId) {
+  const { data, error } = await sb.from("profiles").select(PROFILE_COLUMNS).eq("id", userId).single();
   if (error) throw error;
-  const [embedding] = await embed([profileText(p)], "query");
-  if (!embedding) return false;
-  // Simpan hanya jika input profil belum berubah sejak proses embedding dimulai.
-  const { data, error: updateError } = await sb.from("profiles").update({ embedding })
+  return data;
+}
+
+async function writeProfileEmbedding(userId, updatedAt, embedding) {
+  const { data, error } = await sb.from("profiles").update({ embedding })
     .eq("id", userId)
-    .eq("updated_at", p.updated_at)
+    .eq("updated_at", updatedAt)
     .select("id")
     .maybeSingle();
-  if (updateError) throw updateError;
+  if (error) throw error;
   return Boolean(data);
+}
+
+/** Buat/perbarui embedding profil dari biodata (+ hasil CV bila ada). */
+export async function refreshProfileEmbedding(userId) {
+  const profile = await readEmbeddingProfile(userId);
+  const text = profileText(profile);
+  const [embedding] = await embed([text], "query");
+  if (!embedding) return false;
+
+  if (await writeProfileEmbedding(userId, profile.updated_at, embedding)) return true;
+
+  // Misalnya notifikasi dibaca ketika Gemini bekerja, tetapi input embedding tetap sama.
+  const latest = await readEmbeddingProfile(userId);
+  if (profileText(latest) !== text) return false;
+  return writeProfileEmbedding(userId, latest.updated_at, embedding);
 }

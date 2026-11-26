@@ -1,11 +1,9 @@
-// Ambil URL posting terbaru dari sitemap.xml sebuah situs (WordPress, Blogger, dll).
-// Jauh lebih andal daripada link di beranda, yang sering cuma berisi "unggulan" lama.
-import axios from "axios";
+import { safeAxiosGet } from "./net.js";
 
-const cache = new Map(); // origin -> Promise<[{url, lastmod, n}]>
+const cache = new Map();
 
 async function getXml(url, ua) {
-  const { data } = await axios.get(url, {
+  const { data } = await safeAxiosGet(url, {
     timeout: 15000,
     responseType: "text",
     maxContentLength: 15_000_000,
@@ -66,8 +64,14 @@ export async function recentFromSitemap(origin, ua, { limit = 15, match = null }
   const all = await cache.get(origin);
   return all
     .filter((e) => {
-      const p = new URL(e.url).pathname;
-      return p.length > 1 && !/\/(tag|category|kategori|author|page)\//i.test(p) && (!match || match.test(e.url));
+      try {
+        const u = new URL(e.url);
+        if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+        const p = u.pathname;
+        return p.length > 1 && !/\/(tag|category|kategori|author|page)\//i.test(p) && (!match || match.test(e.url));
+      } catch {
+        return false;
+      }
     })
     .sort((a, b) => (b.lastmod || "").localeCompare(a.lastmod || "") || b.n - a.n)
     .slice(0, limit)

@@ -1,1 +1,3 @@
-export { default } from "@/components/ListSkeleton";
+import { HomeSkeleton } from "@/components/Skeletons";
+
+export default HomeSkeleton;

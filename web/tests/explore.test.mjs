@@ -60,6 +60,15 @@ test("filterOpportunities: kedaluwarsa selalu disembunyikan, filter & pencarian 
   assert.deepEqual(ids({ semester: "6" }), ["b", "d"]);
   assert.deepEqual(ids({ workSystem: "remote" }), ["b"]);
   assert.deepEqual(ids({ deadline: "7" }), ["a"]);
+
+  const withLevels = [
+    { ...list[0], eligible_levels: ["S1"] },
+    { ...list[1], eligible_levels: ["S2", "S3"] },
+    { ...list[3], eligible_levels: [] },
+  ];
+  const s1Ids = filterOpportunities(withLevels, parseExploreState({ level: "s1" }), TODAY).map((o) => o.id);
+  assert.deepEqual(s1Ids, ["a", "d"]);
+  assert.equal(toExploreQuery(parseExploreState({ level: "S1" })), "?level=S1");
 });
 
 test("sortOpportunities: relevansi, tenggat terdekat, terbaru", () => {
@@ -75,4 +84,17 @@ test("paginate: 25 per batch, tombol Muat lebih banyak bila masih ada", () => {
   assert.equal(paginate(many, 1).hasMore, true);
   assert.equal(paginate(many, 3).items.length, 60);
   assert.equal(paginate(many, 3).hasMore, false);
+});
+
+test("v2: filter jenjang aditif — kosong berarti terbuka untuk semua jenjang", () => {
+  const list = [
+    { id: "s1", eligible_levels: ["S1"], deadline: null },
+    { id: "s2", eligible_levels: ["S2"], deadline: null },
+    { id: "all", eligible_levels: [], deadline: null },
+  ];
+  const state = parseExploreState({ level: "S1" });
+  assert.equal(state.level, "S1");
+  assert.equal(parseExploreState({ level: "SMA" }).level, "");
+  assert.deepEqual(filterOpportunities(list, state, TODAY).map((o) => o.id), ["s1", "all"]);
+  assert.equal(toExploreQuery(state), "?level=S1");
 });

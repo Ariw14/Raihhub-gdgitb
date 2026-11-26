@@ -41,7 +41,7 @@ RaihHub memadukan **agregasi web otomatis**, **ekstraksi & embedding AI**, serta
 1. **Onboarding Ringkas & Parsing CV Opsional** — Mahasiswa mengisi profil akademik, minat, keahlian, pengalaman, dan preferensi (atau mengunggah CV PDF yang diekstrak otomatis oleh Gemini).
 2. **Rekomendasi "Untuk Kamu" dengan Alasan Transparan** — Setiap kartu peluang menampilkan persentase skor, kategori kecocokan (`Sangat Relevan`, `Relevan`, `Cukup Relevan`), dan alasan satu baris (misalnya *"Sesuai dengan program studi Teknik Informatika dan semester 6 kamu"*).
 3. **Adil untuk Mahasiswa Baru** — Parameter profil yang masih kosong dinormalisasi bobotnya (bukan dihitung nol), sehingga mahasiswa semester awal tanpa banyak pengalaman tetap mendapat rekomendasi akurat.
-4. **Explore Two-Pane & 7 Filter Terstruktur** — Pencarian kata kunci serta filter berdasarkan **Kategori, Bidang, Semester, Lokasi, Sistem Pelaksanaan, Kompensasi, dan Tenggat**, lengkap dengan mode **Untuk Kamu** maupun **Semua Peluang**.
+4. **Explore Two-Pane & Filter Terstruktur** — Pencarian kata kunci serta filter berdasarkan **Kategori, Bidang, Jenjang, Semester, Lokasi, Sistem Pelaksanaan, Kompensasi, dan Tenggat**, lengkap dengan mode **Untuk Kamu** maupun **Semua Peluang**.
 5. **Status Tenggat Real-Time (WIB)** — Peluang dilabeli `Active`, `Closing Soon` (≤ 7 hari), atau `Expired`. Peluang kedaluwarsa otomatis disembunyikan dari Home & Explore, namun tetap tersimpan di halaman **Saved** dengan label `Expired`.
 6. **Transparansi Sumber Resmi** — Halaman detail selalu membedakan skor rekomendasi (urutan prioritas, bukan klaim kelayakan) dan menautkan **Situs Resmi Penyelenggara** serta **Sumber Informasi** secara aman.
 
@@ -76,7 +76,7 @@ flowchart LR
 | **Semester** | **15%** | Aturan deterministik rentang semester penyelenggara |
 | **Pengalaman** | **15%** | Tag pengalaman + kemiripan *embedding* |
 
-> **Catatan:** Parameter tanpa data dinormalisasi otomatis agar tidak menghukum pengguna baru. Preferensi kerja/lokasi dan riwayat simpan (*bookmark*) hanya memberikan penguat ringan (**maks. +3** dan **+5 poin**) tanpa menyembunyikan peluang yang relevan.
+> **Catatan:** Parameter tanpa data dinormalisasi otomatis agar tidak menghukum pengguna baru. Preferensi profil memberi penguat hingga **+3 poin**. Bookmark dipakai untuk daftar tersimpan dan pengingat tenggat.
 
 ---
 
@@ -86,13 +86,13 @@ flowchart LR
 .
 ├── .env.example        # Template variabel lingkungan (dipakai scraper/ dan web/)
 ├── .gitignore          # Mengecualikan .env.local, node_modules/, .next/, output scraper
-├── supabase/           # Migrasi SQL berurutan (001 → 005_dashboard_feed.sql)
+├── supabase/           # Migrasi SQL berurutan (001 → 009)
 ├── scraper/            # Express 5: crawling, ekstraksi Gemini + Zod, embedding, API CV
 └── web/                # Next.js 16 + React 19 + Tailwind CSS 4 (App Router)
     ├── app/            # Rute publik, auth, onboarding, & (dashboard) two-pane
     ├── components/     # Komponen modular (AppShell, ExploreFilters, ProfileForm, dll.)
     ├── lib/            # Data layer (RPC dashboard_feed), session, & domain logic
-    └── tests/          # 26 unit test deterministik (node:test)
+    └── tests/          # Unit test deterministik (node:test)
 ```
 
 ---
@@ -115,11 +115,13 @@ Salin `.env.example` menjadi `.env.local` di root proyek, lalu lengkapi kredensi
 | `SUPABASE_SERVICE_ROLE_KEY` | Ya | Kunci server Supabase (hanya dipakai di server, tidak dikirim ke browser) |
 | `GEMINI_API_KEY` | Opsional* | Kunci API Google AI Studio untuk ekstraksi peluang, parsing CV, & embedding |
 | `GEMINI_EMBED_MODEL` | Opsional | Default `gemini-embedding-001` |
-| `RUN_ON_START` | Opsional | Default `true`. Set `false` jika hanya ingin menyalakan API CV/profil tanpa crawling |
-| `SCRAPER_URL` | Opsional | Default `http://localhost:5000` (dipakai `web/` untuk parsing CV & embedding profil) |
+| `RUN_ON_START` | Opsional | Default `true`. Set `false` untuk melewati scraping saat startup |
+| `SCRAPER_CRON_ENABLED` | Opsional | Set `false` untuk mematikan jadwal scraping |
+| `SCRAPER_URL` | Opsional | Default `http://127.0.0.1:5001`. Pada Vercel, isi URL layanan scraper yang sudah di-host |
+| `APP_URL` | Production | URL publik aplikasi untuk email verifikasi dan reset password |
 
 ### Langkah 2 — Migrasi Database Supabase
-Buka **Supabase Dashboard → SQL Editor**, lalu jalankan file di folder `supabase/` secara berurutan dari `001_init.sql` hingga **`005_dashboard_feed.sql`**.
+Buka **Supabase Dashboard → SQL Editor**, lalu jalankan file di folder `supabase/` secara berurutan dari `001_init.sql` hingga **`009_feed_filtering_and_levels.sql`**. Untuk database yang sudah ada, jalankan migrasi yang belum diterapkan. Migrasi 006 membatasi CV ke 2 MB, 007 menambahkan status bookmark dan notifikasi, 008 memperbarui RLS/RPC dan zona waktu, dan 009 memindahkan filter Explore ke database.
 
 ### Langkah 3 — Jalankan Scraper Service (Opsional untuk Web)
 ```bash
@@ -127,7 +129,7 @@ cd scraper
 npm install
 npm start
 ```
-*(Set `RUN_ON_START=false` di `.env.local` bila hanya membutuhkan endpoint parsing CV & embedding profil tanpa memulai crawling otomatis.)*
+Untuk menjalankan API CV dan profil saja, set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false`. Di production, satu proses scraper yang selalu aktif dapat memakai `CRON_SCHEDULE=0 */12 * * *` untuk scraping pukul 00.00 dan 12.00 WIB.
 
 ### Langkah 4 — Jalankan Aplikasi Web
 ```bash
@@ -135,7 +137,7 @@ cd web
 npm install
 npm run dev
 ```
-Buka `http://localhost:3000`. Tanpa `scraper/` berjalan, seluruh fitur web dan perhitungan skor relevansi tetap berfungsi penuh menggunakan pencocokan tag & aturan deterministik.
+Buka `http://localhost:3000`. Parsing CV dan pembuatan embedding profil memerlukan layanan scraper. Pencocokan berbasis tag dan aturan tersedia saat embedding belum ada.
 
 ---
 
@@ -149,12 +151,12 @@ Buka `http://localhost:3000`. Tanpa `scraper/` berjalan, seluruh fitur web dan p
 
 ### Optimasi Performa & Pengukuran
 - Pengambilan data halaman dashboard dikonsolidasikan melalui single-RPC PostgreSQL (`dashboard_feed`) dengan React Server Components (RSC), `useOptimistic` pada tombol simpan, `loading.js` skeletons, serta `LinkPending` indicator.
-- Set `RAIHHUB_PERF_TRACE=1` pada environment server untuk mencatat durasi autentikasi dan kueri Supabase per operasi tanpa mencetak ID pengguna maupun token.
+- Set `RAIHHUB_PERF_TRACE=1` pada environment server untuk mencatat durasi autentikasi dan kueri Supabase per operasi tanpa mencetak ID pengguna maupun token. Gunakan build produksi untuk mengukur waktu dari klik hingga konten utama tampil. Catat kunjungan pertama, kunjungan ulang, dan refresh sesi secara terpisah.
 
 ### Menjalankan Tes & Build Produksi
 ```bash
 cd web
-npm test        # Menjalankan 26 unit test (relevansi, tenggat WIB, filter Explore, validasi profil, keamanan URL)
+npm test        # Menjalankan unit test (relevansi, tenggat WIB, filter Explore, validasi profil, keamanan URL)
 npm run build   # Verifikasi kompilasi Next.js production build
 ```
 
