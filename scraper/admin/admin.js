@@ -1,5 +1,8 @@
-// Interaksi panel admin. Tanpa inline script (CSP script-src 'self'): semua lewat data-action.
 const toastEl = document.getElementById("toast");
+const shellEl = document.getElementById("app-shell");
+const navToggleEl = document.querySelector('[data-action="nav-toggle"]');
+const tipEl = document.getElementById("chart-tip");
+
 function toast(message, tone = "ok") {
   if (!toastEl) return;
   toastEl.textContent = message;
@@ -7,6 +10,12 @@ function toast(message, tone = "ok") {
   toastEl.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (toastEl.hidden = true), 3500);
+}
+
+function setNavOpen(open) {
+  if (!shellEl) return;
+  shellEl.dataset.navOpen = open ? "true" : "false";
+  if (navToggleEl) navToggleEl.setAttribute("aria-expanded", open ? "true" : "false");
 }
 
 async function api(url, body) {
@@ -28,11 +37,20 @@ const reloadSoon = () => setTimeout(() => location.reload(), 900);
 
 const actions = {
   theme() {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    const current =
+      document.documentElement.dataset.theme ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const next = current === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem("raihhub-admin-theme", next);
     } catch {}
+  },
+  "nav-toggle"() {
+    setNavOpen(shellEl?.dataset.navOpen !== "true");
+  },
+  "nav-close"() {
+    setNavOpen(false);
   },
   async "user-status"(el) {
     const activate = el.dataset.active === "true";
@@ -82,4 +100,61 @@ document.addEventListener("click", (event) => {
   if (!el || !actions[el.dataset.action]) return;
   event.preventDefault();
   actions[el.dataset.action](el);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") setNavOpen(false);
+});
+
+document.addEventListener("change", (event) => {
+  const input = event.target;
+  if (!input.matches('input[name="interval"][data-cron-note]')) return;
+  const noteEl = document.getElementById("cron-interval-note");
+  if (noteEl) noteEl.textContent = input.dataset.cronNote || "";
+});
+
+function showChartTip(target, clientX, clientY) {
+  if (!tipEl) return;
+  const { tipLabel, tipSeries, tipValue, tipDetail } = target.dataset;
+  tipEl.textContent = tipDetail || (tipSeries ? `${tipLabel} · ${tipSeries}: ${tipValue}` : `${tipLabel}: ${tipValue}`);
+  tipEl.hidden = false;
+  const rect = tipEl.getBoundingClientRect();
+  const x = Math.min(Math.max(10, clientX + 12), window.innerWidth - rect.width - 10);
+  const y = Math.max(10, clientY - rect.height - 12);
+  tipEl.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+}
+
+function hideChartTip() {
+  if (tipEl) tipEl.hidden = true;
+}
+
+document.addEventListener("pointerover", (event) => {
+  const target = event.target.closest(".chart [data-tip-value]");
+  if (!target) return;
+  showChartTip(target, event.clientX, event.clientY);
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (!tipEl || tipEl.hidden) return;
+  const target = event.target.closest(".chart [data-tip-value]");
+  if (!target) return hideChartTip();
+  showChartTip(target, event.clientX, event.clientY);
+});
+
+document.addEventListener("pointerout", (event) => {
+  const target = event.target.closest(".chart [data-tip-value]");
+  if (!target) return;
+  const next = event.relatedTarget?.closest?.(".chart [data-tip-value]");
+  if (next !== target) hideChartTip();
+});
+
+document.addEventListener("focusin", (event) => {
+  const target = event.target.closest(".chart [data-tip-value]");
+  if (!target) return;
+  const r = target.getBoundingClientRect();
+  showChartTip(target, r.left + r.width / 2, r.top);
+});
+
+document.addEventListener("focusout", (event) => {
+  if (event.target.closest?.(".chart [data-tip-value]")) hideChartTip();
 });

@@ -8,9 +8,9 @@ process.env.MAIN_WEB_URL = "http://web.test";
 
 const { createAdminRouter } = await import("../lib/admin-router.js");
 const { createSessionValue, readSessionValue } = await import("../lib/admin-auth.js");
-const { esc } = await import("../lib/admin-ui.js");
+const { esc, initials, layout, loginLayout } = await import("../lib/admin-ui.js");
 const { isDue, rescheduleFrom, nextRunAt, ALLOWED_INTERVALS } = await import("../lib/schedule.js");
-const { niceMax, lineChart } = await import("../lib/admin-charts.js");
+const { niceMax, lineChart, columnChart, donutChart, hbarList } = await import("../lib/admin-charts.js");
 
 const UID = "3f1c2b4a-1111-4222-8333-944455556666";
 
@@ -52,6 +52,41 @@ test("grafik: skala rapi dan label ter-escape", () => {
   const svg = lineChart({ labels: ["<a>", "b"], series: [{ name: "x", cls: "s1", values: [1, 2] }] });
   assert.doesNotMatch(svg, /<a>/);
   assert.match(svg, /&lt;a&gt;/);
+
+  const cols = columnChart({ rows: [{ label: "<script>", value: 3, title: "<b>3</b>" }] });
+  assert.doesNotMatch(cols, /<script>|<b>/);
+  assert.match(cols, /&lt;script&gt;/);
+
+  const donut = donutChart({ parts: [{ label: "<x>", value: 2, cls: "s3" }], center: "50%", caption: "lengkap" });
+  assert.doesNotMatch(donut, /<x>/);
+  assert.match(donut, /&lt;x&gt;/);
+
+  const bars = hbarList([{ label: "<img>", value: 4 }], { showShare: true });
+  assert.doesNotMatch(bars, /<img>/);
+  assert.match(bars, /&lt;img&gt;/);
+  assert.match(hbarList([]), /Belum ada data/);
+});
+
+test("ui: layout konsol & login bebas inline script dan punya navigasi lengkap", () => {
+  assert.equal(initials("Budi Santoso"), "BS");
+  assert.equal(initials("Admin"), "A");
+  assert.equal(initials(""), "A");
+
+  const pageHtml = layout("Dashboard", "dashboard", "<p>Isi</p>", "<script>alert(1)</script>", {
+    scraperRunning: true,
+    mainUrl: "https://raihhub.id",
+  });
+  assert.match(pageHtml, /class="sidebar"/);
+  assert.match(pageHtml, /class="topbar"/);
+  assert.match(pageHtml, /class="mobile-nav"/);
+  assert.match(pageHtml, /data-state="running"/);
+  assert.doesNotMatch(pageHtml, /<script>alert\(1\)<\/script>/);
+  assert.doesNotMatch(pageHtml, /<script(?![^>]*\bsrc=)/);
+
+  const loginHtml = loginLayout("<bad>", "https://raihhub.id");
+  assert.match(loginHtml, /class="login-shell"/);
+  assert.match(loginHtml, /&lt;bad&gt;/);
+  assert.doesNotMatch(loginHtml, /<script(?![^>]*\bsrc=)/);
 });
 
 test("sesi admin: tanda tangan valid dibaca, dimanipulasi/kedaluwarsa ditolak", () => {
