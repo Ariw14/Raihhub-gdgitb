@@ -34,11 +34,12 @@ function MenuIcon({ open }) {
   );
 }
 
-export default function LandingHero({ loggedIn }) {
+export default function LandingHero({ loggedIn, isAdmin = false }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [heroInView, setHeroInView] = useState(true);
   const heroRef = useRef(null);
+  const primaryHref = isAdmin ? "/login" : loggedIn ? "/home" : "/register";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 16);
@@ -86,10 +87,10 @@ export default function LandingHero({ loggedIn }) {
               </Link>
             )}
             <Link
-              href={loggedIn ? "/home" : "/register"}
+              href={primaryHref}
               className="btn btn-primary min-h-9 px-3.5 text-xs sm:min-h-tap sm:px-4 sm:text-sm"
             >
-              {loggedIn ? "Dashboard" : "Mulai gratis"}
+              {isAdmin ? "Panel Admin" : loggedIn ? "Dashboard" : "Mulai gratis"}
             </Link>
             <ThemeToggle />
             <button
@@ -201,8 +202,8 @@ export default function LandingHero({ loggedIn }) {
                 transition={{ duration: 0.8, delay: 0.38, ease: EASE_OUT }}
                 className="mt-7 grid grid-cols-2 gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:gap-3"
               >
-                <Link href={loggedIn ? "/home" : "/register"} className="btn btn-primary min-h-12 px-4 text-sm sm:px-6 sm:text-base">
-                  {loggedIn ? "Buka dashboard" : "Mulai gratis"}
+                <Link href={primaryHref} className="btn btn-primary min-h-12 px-4 text-sm sm:px-6 sm:text-base">
+                  {isAdmin ? "Buka Panel Admin" : loggedIn ? "Buka dashboard" : "Mulai gratis"}
                   <ArrowRightIcon width={16} height={16} />
                 </Link>
                 <Link href="/explore?mode=all" className="btn btn-secondary min-h-12 bg-raised px-4 text-sm sm:px-6 sm:text-base">

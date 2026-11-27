@@ -26,6 +26,17 @@ function normalizePath(raw) {
 const SKIP_PATHS = new Set(["/api", "/_next", "/favicon", "/icon"]);
 
 export async function POST(request) {
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).host !== request.nextUrl.host) {
+        return NextResponse.json({ ok: false }, { status: 403 });
+      }
+    } catch {
+      return NextResponse.json({ ok: false }, { status: 403 });
+    }
+  }
+
   try {
     const { path, sessionId } = await request.json();
 

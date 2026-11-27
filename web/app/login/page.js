@@ -6,8 +6,6 @@ import { createAdminHandoffUrl, isAdmin } from "@/lib/admin-handoff";
 
 export const metadata = { title: "Masuk" };
 
-const GOOGLE_ENABLED = process.env.GOOGLE_AUTH_ENABLED === "true";
-
 const OAUTH_MESSAGES = {
   gagal: "Masuk dengan Google gagal. Coba lagi atau gunakan email dan kata sandi.",
   batal: "Masuk dengan Google dibatalkan.",
@@ -15,6 +13,7 @@ const OAUTH_MESSAGES = {
 
 export default async function LoginPage({ searchParams }) {
   const { next, oauth, keluar } = await searchParams;
+  const googleEnabled = process.env.GOOGLE_AUTH_ENABLED === "true";
   const oauthMessage = OAUTH_MESSAGES[oauth];
   const target = safeNext(next);
   const session = await getSession();
@@ -36,7 +35,7 @@ export default async function LoginPage({ searchParams }) {
           {oauthMessage}
         </p>
       )}
-      <AuthForm mode="login" next={typeof next === "string" ? next : ""} google={GOOGLE_ENABLED} />
+      <AuthForm mode="login" next={typeof next === "string" ? next : ""} google={googleEnabled} />
     </AuthLayout>
   );
 }

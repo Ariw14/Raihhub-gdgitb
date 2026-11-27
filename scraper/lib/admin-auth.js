@@ -67,12 +67,21 @@ export function clearSessionCookie(res) {
 
 export const isUuid = (v) => typeof v === "string" && UUID_RE.test(v);
 
+export const isBannedUser = (authUser) =>
+  Boolean(authUser?.banned_until && new Date(authUser.banned_until) > new Date());
+
 /** @returns {Promise<{status: "ok"|"anon"|"forbidden", user?: object}>} */
 async function resolveAdmin(req) {
   const uid = readSessionValue(req.cookies?.[SESSION_COOKIE]);
   if (!uid) return { status: "anon" };
-  const { data: profile, error } = await sb.from("profiles").select("role, full_name").eq("id", uid).maybeSingle();
-  if (error || profile?.role !== "admin") return { status: "forbidden" };
+  if (!sb) return { status: "forbidden" };
+  const [{ data: profile, error }, authRes] = await Promise.all([
+    sb.from("profiles").select("role, full_name").eq("id", uid).maybeSingle(),
+    sb.auth.admin.getUserById(uid).catch(() => ({ data: null })),
+  ]);
+  if (error || profile?.role !== "admin" || isBannedUser(authRes?.data?.user)) {
+    return { status: "forbidden" };
+  }
   return { status: "ok", user: { id: uid, full_name: profile.full_name || "Admin" } };
 }
 

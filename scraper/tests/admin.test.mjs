@@ -32,11 +32,16 @@ test("panel: tamu dialihkan ke web utama, API terkunci, CSP ketat, aset statis t
   for (const asset of ["admin.js", "admin.css", "theme.js", "icon.svg"]) {
     assert.equal((await fetch(`${base}/admin/assets/${asset}`)).status, 200, asset);
   }
+  for (const blocked of ["routes.js", "index.html"]) {
+    assert.equal((await fetch(`${base}/admin/assets/${blocked}`)).status, 404, blocked);
+  }
   assert.equal((await fetch(base + "/admin/api/scraper/run", { method: "POST" })).status, 401);
   const forged = { Cookie: "raih_admin=eyJ1aWQiOiJ4In0.abc" };
   assert.equal((await fetch(base + "/admin/api/scraper/run", { method: "POST", headers: forged })).status, 401);
   const cross = { Origin: "https://evil.test", Cookie: `raih_admin=${createSessionValue(UID)}` };
   assert.equal((await fetch(base + "/admin/api/scraper/run", { method: "POST", headers: cross })).status, 403);
+  const noOrigin = { Cookie: `raih_admin=${createSessionValue(UID)}` };
+  assert.equal((await fetch(base + "/admin/api/scraper/run", { method: "POST", headers: noOrigin })).status, 403);
   assert.equal(ran, false);
 });
 

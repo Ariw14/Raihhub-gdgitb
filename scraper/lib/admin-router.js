@@ -6,11 +6,14 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import express, { Router } from "express";
 import cookieParser from "cookie-parser";
-import { sb } from "./supabase.js";
+import { createAuthClient, sb } from "./supabase.js";
 import {
   MAIN_WEB_URL,
+  SESSION_COOKIE,
   clearSessionCookie,
+  isBannedUser,
   isUuid,
+  readSessionValue,
   requireAdminApi,
   requireAdminUser,
   setSessionCookie,
@@ -22,6 +25,7 @@ import { ALLOWED_INTERVALS, rescheduleFrom } from "./schedule.js";
 const BAN_FOREVER = "876000h"; // ±100 tahun; "none" untuk mengaktifkan lagi
 const PAGE_SIZE = 50;
 const ASSET_DIR = fileURLToPath(new URL("../admin/", import.meta.url));
+const PUBLIC_ASSETS = new Set(["/admin.css", "/admin.js", "/theme.js", "/icon.svg"]);
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -112,9 +116,19 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "no-referrer");
+    if (process.env.VERCEL === "1" || process.env.NODE_ENV === "production") {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
     next();
   });
-  router.use("/assets", express.static(ASSET_DIR, { maxAge: "1h", index: false }));
+  router.use(
+    "/assets",
+    (req, res, next) => {
+      if (!PUBLIC_ASSETS.has(req.path)) return res.sendStatus(404);
+      next();
+    },
+    express.static(ASSET_DIR, { maxAge: "1h", index: false }),
+  );
   router.use((req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
     next();
@@ -127,10 +141,18 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
   router.use("/api", (req, res, next) => {
     if (req.method !== "POST") return next();
     const origin = req.get("origin");
-    try {
-      if (origin && new URL(origin).host !== req.get("host")) return res.status(403).json({ error: "Origin ditolak" });
-    } catch {
-      return res.status(403).json({ error: "Origin ditolak" });
+    if (origin) {
+      try {
+        if (new URL(origin).host !== req.get("host")) return res.status(403).json({ error: "Origin ditolak" });
+      } catch {
+        return res.status(403).json({ error: "Origin ditolak" });
+      }
+    } else if (readSessionValue(req.cookies?.[SESSION_COOKIE])) {
+      return res.status(403).json({ error: "Origin diperlukan" });
+    }
+    const fetchSite = req.get("sec-fetch-site");
+    if (fetchSite && !["same-origin", "none"].includes(fetchSite)) {
+      return res.status(403).json({ error: "Permintaan lintas situs ditolak" });
     }
     next();
   });
@@ -152,8 +174,13 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
     // Gagal di sini → halaman login panel (bukan /login web, yang akan mengirim admin balik ke sini: loop).
     if (!userId) return res.redirect("/admin/login?sso=gagal");
 
-    const { data: profile } = await sb.from("profiles").select("role").eq("id", userId).maybeSingle();
-    if (profile?.role !== "admin") return res.redirect(`${MAIN_WEB_URL}/home`);
+    const [{ data: profile }, authRes] = await Promise.all([
+      sb.from("profiles").select("role").eq("id", userId).maybeSingle(),
+      sb.auth.admin.getUserById(userId).catch(() => ({ data: null })),
+    ]);
+    if (profile?.role !== "admin" || isBannedUser(authRes?.data?.user)) {
+      return res.redirect(`${MAIN_WEB_URL}/home`);
+    }
     if (!setSessionCookie(res, userId)) return res.status(503).send("ADMIN_SESSION_SECRET belum diisi.");
     // Penanda: bila /admin tetap tidak melihat cookie (diblokir browser), requireAdminUser berhenti di /admin/login.
     res.redirect("/admin?sso=1");
@@ -175,14 +202,23 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).send(loginLayout("Email dan kata sandi wajib diisi.", MAIN_WEB_URL));
 
-    const { data, error } = await sb.auth.signInWithPassword({
+    const authSb = createAuthClient();
+    if (!authSb) return res.status(503).send(loginLayout("Konfigurasi autentikasi scraper belum lengkap.", MAIN_WEB_URL));
+
+    const { data, error } = await authSb.auth.signInWithPassword({
       email: String(email).trim().toLowerCase().slice(0, 254),
       password: String(password).slice(0, 128),
     });
     if (error || !data?.user) return res.status(401).send(loginLayout("Email atau kata sandi salah.", MAIN_WEB_URL));
 
-    const { data: profile } = await sb.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
+    const [{ data: profile }, authRes] = await Promise.all([
+      sb.from("profiles").select("role").eq("id", data.user.id).maybeSingle(),
+      sb.auth.admin.getUserById(data.user.id).catch(() => ({ data: null })),
+    ]);
     if (profile?.role !== "admin") return res.redirect(`${MAIN_WEB_URL}/home`);
+    if (isBannedUser(authRes?.data?.user)) {
+      return res.status(403).send(loginLayout("Akun admin ini sedang dinonaktifkan.", MAIN_WEB_URL));
+    }
     if (!setSessionCookie(res, data.user.id)) return res.status(503).send("ADMIN_SESSION_SECRET belum diisi.");
     res.redirect("/admin");
   });
@@ -644,7 +680,10 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
     if (!["user", "admin"].includes(role)) return res.status(400).json({ error: "Role tidak valid" });
     if (id === req.adminUser.id) return res.status(400).json({ error: "Tidak bisa mengubah role akun sendiri" });
     const { error } = await sb.from("profiles").update({ role }).eq("id", id);
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) {
+      console.error("[Admin] Update role gagal:", error.message);
+      return res.status(500).json({ error: "Gagal mengubah role pengguna" });
+    }
     res.json({ ok: true });
   });
 
@@ -654,14 +693,20 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
     if (typeof req.body?.active !== "boolean") return res.status(400).json({ error: "active harus boolean" });
     if (id === req.adminUser.id) return res.status(400).json({ error: "Tidak bisa menonaktifkan akun sendiri" });
     const { error } = await sb.auth.admin.updateUserById(id, { ban_duration: req.body.active ? "none" : BAN_FOREVER });
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) {
+      console.error("[Admin] Update status gagal:", error.message);
+      return res.status(500).json({ error: "Gagal mengubah status pengguna" });
+    }
     res.json({ ok: true });
   });
 
   router.post("/api/opportunities/:id/hide", requireAdminApi, async (req, res) => {
     if (!isUuid(req.params.id)) return res.status(400).json({ error: "ID tidak valid" });
     const { error } = await sb.from("opportunities").update({ status: "expired" }).eq("id", req.params.id);
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) {
+      console.error("[Admin] Hide opportunity gagal:", error.message);
+      return res.status(500).json({ error: "Gagal menyembunyikan peluang" });
+    }
     res.json({ ok: true });
   });
 
@@ -677,7 +722,10 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
       p_user: req.adminUser.id,
     });
     if (!error) return res.json({ ok: true, ...data });
-    if (error.code !== "PGRST202") return res.status(500).json({ error: error.message });
+    if (error.code !== "PGRST202") {
+      console.error("[Admin] Apply schedule gagal:", error.message);
+      return res.status(500).json({ error: "Gagal menyimpan jadwal scraper" });
+    }
 
     // Cadangan sebelum migrasi 012: hanya tabel (dipakai tick lokal/eksternal).
     const { data: current } = await sb.from("scraper_settings").select("last_run_at").eq("id", 1).maybeSingle();
@@ -690,7 +738,10 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
       updated_at: new Date().toISOString(),
       updated_by: req.adminUser.id,
     });
-    if (upsertError) return res.status(500).json({ error: upsertError.message });
+    if (upsertError) {
+      console.error("[Admin] Upsert scraper_settings gagal:", upsertError.message);
+      return res.status(500).json({ error: "Gagal menyimpan jadwal scraper" });
+    }
     res.json({ ok: true, synced: false, next_run_at: next });
   });
 
@@ -699,7 +750,8 @@ export function createAdminRouter({ runScrapeNow, isRunning }) {
       const { status, body } = await runScrapeNow();
       res.status(status).json(body);
     } catch (e) {
-      res.status(500).json({ error: e?.message || "Scraper gagal dijalankan" });
+      console.error("[Admin] Run scraper gagal:", e?.message);
+      res.status(500).json({ error: "Scraper gagal dijalankan" });
     }
   });
 

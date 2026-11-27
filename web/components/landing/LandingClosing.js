@@ -20,18 +20,24 @@ const CATEGORY_LINKS = [
   { href: "/explore?mode=all", label: "Semua peluang" },
 ];
 
-export default function LandingClosing({ loggedIn }) {
-  const accountLinks = loggedIn
+export default function LandingClosing({ loggedIn, isAdmin = false }) {
+  const primaryHref = isAdmin ? "/login" : loggedIn ? "/home" : "/register";
+  const accountLinks = isAdmin
     ? [
-        { href: "/home", label: "Dashboard" },
-        { href: "/saved", label: "Tersimpan" },
-        { href: "/profile", label: "Profil" },
+        { href: "/login", label: "Panel Admin" },
+        { href: "/auth/signout", label: "Keluar", externalNav: true },
       ]
-    : [
-        { href: "/register", label: "Daftar gratis" },
-        { href: "/login", label: "Masuk" },
-        { href: "/login/forgot-password", label: "Lupa kata sandi" },
-      ];
+    : loggedIn
+      ? [
+          { href: "/home", label: "Dashboard" },
+          { href: "/saved", label: "Tersimpan" },
+          { href: "/profile", label: "Profil" },
+        ]
+      : [
+          { href: "/register", label: "Daftar gratis" },
+          { href: "/login", label: "Masuk" },
+          { href: "/login/forgot-password", label: "Lupa kata sandi" },
+        ];
 
   return (
     <>
@@ -61,8 +67,8 @@ export default function LandingClosing({ loggedIn }) {
               Buat akun gratis, lengkapi profil singkat, dan biarkan peluang kuliah paling relevan muncul lebih dulu.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <Link href={loggedIn ? "/home" : "/register"} className="btn btn-primary min-h-12 px-7 text-base">
-                {loggedIn ? "Buka dashboard" : "Buat akun gratis"}
+              <Link href={primaryHref} className="btn btn-primary min-h-12 px-7 text-base">
+                {isAdmin ? "Buka Panel Admin" : loggedIn ? "Buka dashboard" : "Buat akun gratis"}
                 <ArrowRightIcon width={17} height={17} />
               </Link>
               <Link
@@ -124,9 +130,15 @@ export default function LandingClosing({ loggedIn }) {
                 <ul className="mt-3.5 grid gap-2.5 text-sm">
                   {accountLinks.map((item) => (
                     <li key={item.href}>
-                      <Link href={item.href} className="transition-colors hover:text-chapter-ink">
-                        {item.label}
-                      </Link>
+                      {item.externalNav ? (
+                        <a href={item.href} className="transition-colors hover:text-chapter-ink">
+                          {item.label}
+                        </a>
+                      ) : (
+                        <Link href={item.href} className="transition-colors hover:text-chapter-ink">
+                          {item.label}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

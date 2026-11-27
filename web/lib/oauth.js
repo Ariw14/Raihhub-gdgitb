@@ -10,12 +10,22 @@ const PKCE_MAX_AGE = 10 * 60;
 
 /** Origin publik aplikasi untuk redirect OAuth (harus terdaftar di Supabase → Auth → URL Configuration). */
 export function publicOrigin(request) {
-  const configured = process.env.APP_URL;
-  if (configured) {
+  const production = process.env.NODE_ENV === "production";
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const candidates = [process.env.APP_URL, vercelHost && `https://${vercelHost}`, request.nextUrl.origin];
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
     try {
-      return new URL(configured).origin;
+      const url = new URL(candidate);
+      if (!["http:", "https:"].includes(url.protocol)) continue;
+      const host = url.hostname.replace(/\.$/, "");
+      const loopback = /(^|\.)localhost$|^127\.|^0\.0\.0\.0$|^\[::1\]$/i.test(host);
+      if (production && (url.protocol !== "https:" || loopback)) continue;
+      return url.origin;
     } catch {}
   }
+
   return request.nextUrl.origin;
 }
 
