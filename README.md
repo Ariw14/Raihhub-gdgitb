@@ -131,14 +131,22 @@ npm start
 ```
 Untuk menjalankan API CV dan profil saja, set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false`. Interval scraping (3/6/12/18/24 jam) diatur admin di `/admin/scraper`; proses scraper mengecek jadwal tiap 15 menit (`CRON_TICK`). Di Vercel, pemicunya `GET /cron/tick` dari `.github/workflows/scraper-cron.yml` (secrets `SCRAPER_URL` dan `CRON_SECRET`).
 
+### Panel admin scraper
+
+Panel tersedia di `/admin` pada project scraper. Untuk mengujinya, gunakan project Supabase Development terpisah, jalankan migrasi `001`–`010`, dan siapkan job `raihhub-scraper` di Supabase Development jika ingin menguji penyimpanan jadwal. Gunakan akun Supabase Auth dari project yang sama.
+
+Di environment scraper Development, isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` dan `SCRAPER_ADMIN_USER_IDS` (UUID akun admin, dipisahkan koma jika lebih dari satu). Untuk pengujian lokal, mulai dengan `RUN_ON_START=false SCRAPER_CRON_ENABLED=false npm start` dari folder `scraper`. Buka `http://localhost:5001/admin`. Tombol **Jalankan sekarang** menjalankan crawl dan dapat menulis peluang ke project Supabase tersebut.
+
+Panel mengubah jam harian job Supabase Cron dalam WIB. Statistik aktif harian, 7 hari, dan 30 hari menghitung akun unik yang membuka dashboard setelah migrasi dan web dengan pencatatan aktivitas tersedia. Pencatatan menyimpan satu baris per akun per hari WIB, tanpa menyimpan URL halaman atau perangkat.
+
 ### Deploy scraper di Vercel
 
 1. Import `scraper/` sebagai project Express. Isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, dan `SCRAPER_ADMIN_SECRET` di environment **Production**. Pertahankan opsi **Automatically expose System Environment Variables** agar `VERCEL=1` tersedia.
 2. Arahkan `SCRAPER_URL` pada project `web/` ke origin HTTPS project scraper lalu redeploy web.
-3. Di Supabase Vault, simpan origin HTTPS scraper sebagai `raihhub_scraper_url` dan nilai yang sama dengan `SCRAPER_ADMIN_SECRET` sebagai `raihhub_scraper_admin_secret`. Jalankan [schedule-supabase.sql](scraper/ops/schedule-supabase.sql) dari SQL Editor. Job ini memanggil `POST /run` setiap 10 menit. Menjalankan SQL kembali dengan nama job yang sama memperbarui jadwalnya.
+3. Di Supabase Vault, simpan origin HTTPS scraper sebagai `raihhub_scraper_url` dan nilai yang sama dengan `SCRAPER_ADMIN_SECRET` sebagai `raihhub_scraper_admin_secret`. Jalankan [schedule-supabase.sql](scraper/ops/schedule-supabase.sql) dari SQL Editor. Job ini memanggil `POST /run` setiap hari pukul 00.00 WIB. Menjalankan SQL kembali dengan nama job yang sama mengatur ulang jadwal ke waktu tersebut.
 4. Konfirmasi dua run terjadwal di `scrape_runs`. Status sukses di Supabase Cron menunjukkan permintaan telah masuk antrean. Periksa respons HTTP terbaru di `net._http_response` dan `finished_at` di `scrape_runs` untuk memastikan scraper selesai.
 
-Di Vercel, setiap permintaan `POST /run` menunggu hasil dengan anggaran crawl 85 detik. Run yang mencapai batas waktu tercatat sebagai `partial`, dan titik awal urutan sumber bergeser setiap 10 menit. Peluang dan riwayat run tersimpan di Supabase. File hasil dan sumber yang dipelajari tersedia saat menjalankan scraper sebagai proses Node.js biasa.
+Di Vercel, setiap permintaan `POST /run` menunggu hasil dengan anggaran crawl 85 detik. Run yang mencapai batas waktu tercatat sebagai `partial`, dan titik awal urutan sumber bergeser antarjadwal. Peluang dan riwayat run tersimpan di Supabase. File hasil dan sumber yang dipelajari tersedia saat menjalankan scraper sebagai proses Node.js biasa.
 
 
 ### Langkah 4 — Jalankan Aplikasi Web

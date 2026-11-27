@@ -1,4 +1,5 @@
 import "./lib/env.js";
+import { registerAdmin } from "./admin/routes.js";
 import crypto from "crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import express from "express";
@@ -392,7 +393,8 @@ async function runCycle() {
     const discoverySignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(18_000)]) : undefined;
     let sources = await discover(discoverySignal);
     if (IS_VERCEL && sources.length) {
-      const start = Math.floor(Date.parse(startedAt) / 600_000) % sources.length;
+      const startedMs = Date.parse(startedAt);
+      const start = (Math.floor(startedMs / 600_000) + Math.floor(startedMs / 86_400_000)) % sources.length;
       sources = [...sources.slice(start), ...sources.slice(0, start)];
     }
     spinner.text = `Ditemukan ${sources.length} sumber, mulai merayap...`;
@@ -717,8 +719,7 @@ app.all("/cron/tick", async (req, res) => {
   res.status(result.run?.status === "failed" ? 500 : 200).json(result);
 });
 
-app.post("/run", async (req, res) => {
-  if (!requireAdmin(req, res)) return;
+async function triggerRun(_req, res) {
   if (running) return res.status(IS_VERCEL ? 409 : 200).json({ message: "Masih berjalan" });
   if (!IS_VERCEL) {
     void runCycle();
@@ -730,7 +731,13 @@ app.post("/run", async (req, res) => {
   }
   const run = await runCycle();
   return res.status(run.status === "failed" ? 500 : 200).json(run);
+}
+
+app.post("/run", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  triggerRun(req, res);
 });
+registerAdmin(app, { sb, run: triggerRun });
 
 export default app;
 

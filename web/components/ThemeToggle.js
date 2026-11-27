@@ -6,14 +6,14 @@ import { MoonIcon, SunIcon } from "./Icons";
 export default function ThemeToggle() {
   function toggleTheme() {
     const root = document.documentElement;
-    const current = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    const theme = current === "dark" ? "light" : "dark";
-    root.dataset.theme = theme;
+    const current =
+      root.dataset.theme ||
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const nextTheme = current === "dark" ? "light" : "dark";
+    root.dataset.theme = nextTheme;
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Tema tetap berubah jika penyimpanan browser diblokir.
-    }
+      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch {}
   }
 
   return (

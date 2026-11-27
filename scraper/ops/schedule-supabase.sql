@@ -21,7 +21,7 @@ $$;
 
 select cron.schedule(
   'raihhub-scraper',
-  '*/10 * * * *',
+  '0 17 * * *', -- 00.00 WIB (UTC+7)
   $job$
   select net.http_post(
     url := rtrim(endpoint.decrypted_secret, '/') || '/run',
