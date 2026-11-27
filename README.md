@@ -197,3 +197,10 @@ npm run build   # Verifikasi kompilasi Next.js production build
 3. INDBeasiswa, *"Daftar Lengkap Beasiswa S1 2026–2027"*, diakses 10 November 2026.
 4. LinkedIn Help, *"Job recommendations based on your preferences and profile"* & *"Skills Match insight on jobs"*, diakses 10 November 2026.
 5. J. Ooge, S. Kato, and K. Verbert, *"Explaining Recommendations in E-Learning: Effects on Adolescents' Trust,"* Proc. 27th Int. Conf. on Intelligent User Interfaces (IUI '22), 2022, pp. 93–105, doi:10.1145/3490099.3511140.
+
+### Login, sesi, dan panel admin
+
+- **Tetap masuk 30 hari:** centang di halaman masuk (default aktif). Tanpa centang, sesi berakhir saat browser ditutup.
+- **Masuk dengan Google:** aktifkan provider Google di Supabase → Authentication → Providers, lalu tambahkan `APP_URL/auth/callback` (mis. `http://localhost:3000/auth/callback`) ke Redirect URLs.
+- **Admin:** akun dengan `profiles.role = 'admin'` selalu dialihkan ke panel `SCRAPER_ADMIN_URL/admin` dan tidak bisa membuka halaman RaihHub.
+- **Jadwal:** jalankan migrasi `012_admin_cron_sync.sql`; interval 3/6/12/18/24 jam di `/admin/scraper` langsung menyetel job Supabase Cron `raihhub-scraper` (job memanggil `POST /cron/tick`).

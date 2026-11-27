@@ -14,7 +14,7 @@ export default async function RegisterPage({ searchParams }) {
 
   return (
     <AuthLayout title="Buat akun" subtitle="Setelah daftar, isi profil singkat agar rekomendasi langsung muncul." withIntro>
-      <AuthForm mode="register" next={typeof next === "string" ? next : ""} />
+      <AuthForm mode="register" next={typeof next === "string" ? next : ""} google={process.env.GOOGLE_AUTH_ENABLED === "true"} />
     </AuthLayout>
   );
 }

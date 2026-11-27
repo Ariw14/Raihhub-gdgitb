@@ -21,10 +21,10 @@ $$;
 
 select cron.schedule(
   'raihhub-scraper',
-  '0 17 * * *', -- 00.00 WIB (UTC+7)
+  '0 5,17 * * *', -- tiap 12 jam: 00.00 & 12.00 WIB. Ubah interval dari panel /admin/scraper (migrasi 012).
   $job$
   select net.http_post(
-    url := rtrim(endpoint.decrypted_secret, '/') || '/run',
+    url := rtrim(endpoint.decrypted_secret, '/') || '/cron/tick',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'X-Scraper-Secret', credential.decrypted_secret

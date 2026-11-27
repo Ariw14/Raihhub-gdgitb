@@ -1,3 +1,4 @@
+import { redirectAdminAway } from "./admin-handoff";
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
@@ -12,7 +13,7 @@ import { DEADLINE_WINDOWS, filterOpportunities } from "./domain/explore.mjs";
 export const PROFILE_COLUMNS =
   "id, full_name, university, faculty, major, level, semester, entry_year, interests, goals, " +
   "preferred_categories, skills, experiences, pref_locations, pref_work_systems, pref_compensation, " +
-  "pref_scope, cv_path, cv_skills, cv_domains, cv_summary, onboarded_at, updated_at";
+  "pref_scope, cv_path, cv_skills, cv_domains, cv_summary, onboarded_at, updated_at, role";
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -29,6 +30,7 @@ export const getProfile = cache(async (accessToken, userId) => {
 /** Wajib login + sudah onboarding. */
 export async function requireProfile(nextPath) {
   const { session, data: profile } = await readWithSession(nextPath, getProfile);
+  await redirectAdminAway(profile);
   if (!profile?.onboarded_at) redirect("/onboarding");
   return { session, profile };
 }

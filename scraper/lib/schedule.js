@@ -5,16 +5,19 @@
 export const ALLOWED_INTERVALS = Object.freeze([3, 6, 12, 18, 24]);
 export const DEFAULT_INTERVAL_HOURS = 12;
 const HOUR_MS = 3_600_000;
+// Tick pg_cron jatuh tepat di jam (mis. 12.00.00) sedangkan next_run_at = mulai run lalu + interval
+// (mis. 12.00.04). Toleransi 10 menit mencegah run "terlewat" satu putaran penuh.
+export const DUE_GRACE_MS = 10 * 60_000;
 
 export function nextRunAt(intervalHours, from = new Date()) {
   return new Date(from.getTime() + intervalHours * HOUR_MS);
 }
 
 /** Pure: apakah tick ini harus menjalankan scrape? */
-export function isDue(settings, now = new Date()) {
+export function isDue(settings, now = new Date(), graceMs = DUE_GRACE_MS) {
   if (!settings?.cron_enabled) return false;
   if (!settings.next_run_at) return true;
-  return new Date(settings.next_run_at).getTime() <= now.getTime();
+  return new Date(settings.next_run_at).getTime() <= now.getTime() + graceMs;
 }
 
 /**

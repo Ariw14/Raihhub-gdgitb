@@ -80,7 +80,10 @@ async function resolveAdmin(req) {
 export async function requireAdminUser(req, res, next) {
   if (!sessionSecret()) return res.status(503).send("Panel admin belum dikonfigurasi (ADMIN_SESSION_SECRET).");
   const result = await resolveAdmin(req);
-  if (result.status === "anon") return res.redirect(`${MAIN_WEB_URL}/login`);
+  if (result.status === "anon") {
+    // Baru saja SSO tapi cookie tidak terbaca → jangan kembali ke web (loop), tampilkan login panel.
+    return res.redirect(req.query?.sso === "1" ? "/admin/login?sso=gagal" : `${MAIN_WEB_URL}/login`);
+  }
   if (result.status === "forbidden") {
     clearSessionCookie(res);
     return res.redirect(`${MAIN_WEB_URL}/home`);

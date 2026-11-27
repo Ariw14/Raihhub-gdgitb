@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import { redirect } from "next/navigation";
 import { authClient } from "./supabase";
 
 /** URL panel admin (domain scraper). Lokal default :5001, produksi wajib SCRAPER_ADMIN_URL. */
@@ -31,4 +32,9 @@ export async function createAdminHandoffUrl(userId) {
     return `${scraperAdminOrigin()}/admin/login?sso=gagal`;
   }
   return `${scraperAdminOrigin()}/admin/auth/callback?code=${code}`;
+}
+
+/** Admin tidak boleh memakai web Raih: setiap halaman dashboard/onboarding mengalihkannya ke panel. */
+export async function redirectAdminAway(profile) {
+  if (profile?.role === "admin") redirect(await createAdminHandoffUrl(profile.id));
 }

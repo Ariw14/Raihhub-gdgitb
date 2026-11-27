@@ -71,7 +71,7 @@ export async function login(_prev, formData) {
   if (error || !data?.session) {
     return { error: mapSupabaseAuthError(error?.message, "login") };
   }
-  await writeSession(data.session);
+  await writeSession(data.session, { remember: formData.get("remember") === "on" });
 
   // Admin → domain scraper lewat kode sekali pakai; selain admin tetap di web utama.
   if (await isAdmin(data.user.id).catch(() => false)) {
@@ -103,7 +103,7 @@ export async function register(_prev, formData) {
   if (!data.session) {
     return { notice: "Akun dibuat. Buka tautan konfirmasi di email kamu, lalu masuk." };
   }
-  await writeSession(data.session);
+  await writeSession(data.session, { remember: true });
   redirect("/onboarding");
 }
 

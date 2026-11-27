@@ -1,6 +1,7 @@
 // API route: POST /api/analytics/pageview
 // Mencatat kunjungan halaman ke Supabase (upsert counter harian, bukan baris baru)
 
+import "@/lib/env.js";
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";

@@ -1,5 +1,4 @@
 import "./lib/env.js";
-import { registerAdmin } from "./admin/routes.js";
 import crypto from "crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import express from "express";
@@ -737,7 +736,6 @@ app.post("/run", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   triggerRun(req, res);
 });
-registerAdmin(app, { sb, run: triggerRun });
 
 export default app;
 
