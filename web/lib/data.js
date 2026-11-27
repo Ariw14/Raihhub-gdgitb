@@ -6,7 +6,7 @@ import { userClient } from "./supabase";
 import { readWithSession } from "./session";
 import { measure } from "./performance";
 import { DOMAIN_LABELS } from "./constants.mjs";
-import { scoreOpportunity } from "./domain/relevance.mjs";
+import { prepareProfileMatcher, scoreOpportunity } from "./domain/relevance.mjs";
 import { deadlineStatus, todayInJakarta } from "./domain/deadline.mjs";
 import { DEADLINE_WINDOWS, filterOpportunities } from "./domain/explore.mjs";
 
@@ -35,7 +35,7 @@ export async function requireProfile(nextPath) {
   return { session, profile };
 }
 
-function decorate(opp, profile, saved, today) {
+function decorate(opp, profile, saved, today, prepared) {
   return {
     ...opp,
     deadlineStatus: deadlineStatus(opp, today),
@@ -43,7 +43,7 @@ function decorate(opp, profile, saved, today) {
     savedStatus: saved.ids.has(opp.id) ? saved.statuses?.[opp.id] || "ingin_dilamar" : null,
     // Menyimpan peluang tidak memengaruhi skor (keputusan produk 2026-11-27): sinyal bookmark
     // tidak dikirim, jadi activityBoost = 0 dan persentase stabil saat tombol Simpan diklik.
-    match: scoreOpportunity(profile, opp, { domainLabels: DOMAIN_LABELS }),
+    match: scoreOpportunity(profile, opp, { domainLabels: DOMAIN_LABELS, prepared }),
     openUrl: opp.official_url || opp.source_url || opp.registration_url,
   };
 }
@@ -91,8 +91,9 @@ export async function getDashboardFeed(nextPath, { state, selectedId, savedOnly 
   };
   const rawItems = Array.isArray(data.items) ? data.items : [];
   const rows = state ? filterOpportunities(rawItems, state, today) : rawItems;
-  const selected = data.selected ? decorate(data.selected, profile, saved, today) : null;
-  const items = rows.map((o) => decorate(o, profile, saved, today));
+  const prepared = prepareProfileMatcher(profile);
+  const selected = data.selected ? decorate(data.selected, profile, saved, today, prepared) : null;
+  const items = rows.map((o) => decorate(o, profile, saved, today, prepared));
   const totalActive = typeof data.total_active === "number" ? data.total_active : items.length;
   return { session, profile, today, features, selected, items, totalActive };
 }

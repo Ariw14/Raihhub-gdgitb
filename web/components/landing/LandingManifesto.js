@@ -7,7 +7,7 @@ const DOMAINS = Object.values(DOMAIN_LABELS);
 
 export default function LandingManifesto() {
   return (
-    <section aria-labelledby="judul-manifesto" className="bg-chapter-bg text-chapter-ink">
+    <section aria-labelledby="judul-manifesto" className="landing-chapter-glow text-chapter-ink">
       <div className="mx-auto max-w-6xl px-gutter py-16 sm:py-24 lg:py-32">
         <div className="grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-12">
           <MotionReveal direction="left" className="lg:col-span-7">
@@ -25,7 +25,11 @@ export default function LandingManifesto() {
           </MotionReveal>
         </div>
 
-        <MotionReveal direction="up" delay={0.16} className="mt-12 overflow-hidden sm:mt-16">
+        <MotionReveal
+          direction="up"
+          delay={0.16}
+          className="mt-12 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_5%,black_95%,transparent)] sm:mt-16"
+        >
           <div aria-label="Cakupan tiga belas bidang akademik">
             <div className="landing-marquee-track">
               {[0, 1].map((dup) => (
@@ -37,7 +41,7 @@ export default function LandingManifesto() {
                   {DOMAINS.map((label) => (
                     <li
                       key={`${dup}-${label}`}
-                      className="rounded-full bg-chapter-surface px-4 py-2 text-sm font-medium whitespace-nowrap text-chapter-ink"
+                      className="rounded-full border border-white/10 bg-chapter-surface px-4 py-2 text-sm font-medium whitespace-nowrap text-chapter-ink"
                     >
                       {label}
                     </li>

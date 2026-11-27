@@ -8,12 +8,16 @@ import { useSyncExternalStore } from "react";
 import { CompareIcon, XIcon } from "./Icons";
 
 const KEY = "raihhub-compare";
-const EVENT = "raihhub-compare";
 export const COMPARE_MAX = 3;
 const EMPTY = [];
 
 let cacheRaw = null;
 let cacheValue = EMPTY;
+const listeners = new Set();
+
+function notifyListeners() {
+  for (const listener of listeners) listener();
+}
 
 function read() {
   try {
@@ -35,15 +39,25 @@ function write(ids) {
   } catch {
     // Penyimpanan diblokir: pilihan tidak bertahan, fitur lain tetap jalan.
   }
-  window.dispatchEvent(new Event(EVENT));
+  cacheRaw = JSON.stringify(ids);
+  cacheValue = ids;
+  notifyListeners();
+}
+
+function onExternalStorage() {
+  notifyListeners();
 }
 
 function subscribe(callback) {
-  window.addEventListener(EVENT, callback);
-  window.addEventListener("storage", callback);
+  if (listeners.size === 0) {
+    window.addEventListener("storage", onExternalStorage);
+  }
+  listeners.add(callback);
   return () => {
-    window.removeEventListener(EVENT, callback);
-    window.removeEventListener("storage", callback);
+    listeners.delete(callback);
+    if (listeners.size === 0) {
+      window.removeEventListener("storage", onExternalStorage);
+    }
   };
 }
 
@@ -61,11 +75,15 @@ export function CompareToggle({ id }) {
       disabled={full}
       title={full ? `Maksimal ${COMPARE_MAX} peluang` : undefined}
       onClick={() => write(on ? ids.filter((x) => x !== id) : [...ids, id])}
-      className={`btn px-3 ${on ? "border-accent/40 bg-accent-soft text-accent" : "btn-quiet"}`}
+      className={`btn min-h-9 px-2.5 text-xs sm:min-h-tap sm:px-3 sm:text-sm ${
+        on
+          ? "border-accent/40 bg-accent-soft text-accent"
+          : "border-line bg-raised text-muted hover:border-line-strong hover:text-ink"
+      }`}
     >
       <CompareIcon width={16} height={16} />
+      <span className="sm:hidden">{on ? "Dipilih" : "Banding"}</span>
       <span className="hidden sm:inline">{on ? "Dibandingkan" : "Bandingkan"}</span>
-      <span className="sr-only sm:hidden">{on ? "Hapus dari perbandingan" : "Bandingkan"}</span>
     </button>
   );
 }

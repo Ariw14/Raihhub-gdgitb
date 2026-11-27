@@ -11,7 +11,7 @@ const SKILL_LEVELS = ["pemula", "menengah", "mahir"];
 const EXPERIENCE_KINDS = ["organisasi", "proyek", "kompetisi", "kerja"];
 const WORK_SYSTEMS = ["remote", "onsite", "hybrid"];
 const COMPENSATIONS = ["berbayar", "tidak_berbayar", "pendanaan_penuh", "pendanaan_sebagian", "hadiah"];
-const SCOPES = ["nasional", "internasional"];
+const SCOPES = ["nasional"];
 
 const text = (v, max = 120) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const list = (v) => (Array.isArray(v) ? v : []);

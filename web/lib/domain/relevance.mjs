@@ -19,6 +19,7 @@ const GENERAL_MAJOR_MATCH = 0.7;
 const MAX_ACTIVITY_BOOST = 5;
 const CATEGORY_PREFERENCE_BOOST = 8;
 const MAX_OTHER_PREFERENCE_BOOST = 3;
+const SCOPE_MISMATCH_PENALTY = 6;
 const STRONG_FACTOR = 0.75;
 
 const SIMILARITY_FLOOR = 0.55;
@@ -105,11 +106,12 @@ function buildRationale(activeDimensions, labels) {
 const norm = (s) => String(s ?? "").toLowerCase().trim();
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const compileWholeTerm = (needle) => new RegExp(`(?:^|[^a-z0-9+#.])${escapeRegExp(needle)}(?:$|[^a-z0-9+#.])`);
+const extractMajorWords = (s) => s.split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && !MAJOR_STOPWORDS.has(w));
 
-function containsWholeTerm(haystack, needle) {
-  if (!haystack || !needle) return false;
-  const re = new RegExp(`(?:^|[^a-z0-9+#.])${escapeRegExp(needle)}(?:$|[^a-z0-9+#.])`);
-  return re.test(haystack);
+function containsWholeTerm(haystack, needle, precompiledRe = null) {
+  if (!haystack || !needle || !haystack.includes(needle)) return false;
+  return (precompiledRe ?? compileWholeTerm(needle)).test(haystack);
 }
 
 export function scaleSimilarity(similarity) {
@@ -136,9 +138,8 @@ export function majorMatches(userMajor, eligibleMajor) {
   if (!a || !b) return false;
   if (a === b) return true;
   if (containsWholeTerm(a, b) || containsWholeTerm(b, a)) return true;
-  const words = (s) => s.split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && !MAJOR_STOPWORDS.has(w));
-  const bw = new Set(words(b));
-  return words(a).some((w) => bw.has(w));
+  const bw = new Set(extractMajorWords(b));
+  return extractMajorWords(a).some((w) => bw.has(w));
 }
 
 export function userSkillNames(profile) {
@@ -162,33 +163,82 @@ function userSkillWeights(profile) {
   return [...map.entries()];
 }
 
-function interestMatch(profile, opp, vector, domainLabels) {
+export function prepareProfileMatcher(profile = {}) {
+  const p = profile || {};
   const interests = new Set(
-    [...(profile.interests || []), ...(profile.cv_domains || [])].map(norm).filter((d) => d && d !== "umum"),
+    [...(p.interests || []), ...(p.cv_domains || [])].map(norm).filter((d) => d && d !== "umum"),
   );
-  if (interests.size === 0) return { ratio: null };
+  const skills = userSkillWeights(p).map(([name, weight]) => [name, weight, compileWholeTerm(name)]);
+  const userLevel = norm(p.level);
+  const major = norm(p.major);
+  const majorRaw = p.major;
+  const majorRe = major ? compileWholeTerm(major) : null;
+  const majorWords = major ? new Set(extractMajorWords(major)) : new Set();
+  const semester = Number(p.semester);
+  const experienceKinds = new Set((p.experiences || []).map((e) => norm(e?.kind)).filter(Boolean));
+  const hasExperience = experienceKinds.size > 0 || Boolean(norm(p.cv_summary));
+  const preferredCategories = new Set((p.preferred_categories || []).map(norm).filter(Boolean));
+  const prefWorkSystems = new Set((p.pref_work_systems || []).map(norm).filter(Boolean));
+  const prefCompensation = new Set((p.pref_compensation || []).map(norm).filter(Boolean));
+  const prefScope = new Set((p.pref_scope || []).map(norm).filter(Boolean));
+  const prefLocations = (p.pref_locations || []).map(norm).filter(Boolean);
+  const tagRegexCache = new Map();
+  const scopeNasionalOnly = prefScope.has("nasional") && !prefScope.has("internasional");
+
+  return {
+    interests,
+    skills,
+    userLevel,
+    major,
+    majorRaw,
+    majorRe,
+    majorWords,
+    semester: Number.isInteger(semester) && semester >= 1 ? semester : null,
+    experienceKinds,
+    hasExperience,
+    preferredCategories,
+    prefWorkSystems,
+    prefCompensation,
+    prefScope,
+    prefLocations,
+    scopeNasionalOnly,
+    tagRegex(tag) {
+      let re = tagRegexCache.get(tag);
+      if (!re) {
+        re = compileWholeTerm(tag);
+        tagRegexCache.set(tag, re);
+      }
+      return re;
+    },
+  };
+}
+
+function interestMatch(matcher, opp, vector, domainLabels) {
+  if (matcher.interests.size === 0) return { ratio: null };
   const domains = (opp.domains || []).map(norm).filter((d) => d && d !== "umum");
   if (domains.length === 0) return { ratio: vector };
-  const hits = domains.filter((d) => interests.has(d));
+  const hits = domains.filter((d) => matcher.interests.has(d));
   return {
     ratio: blend(Math.min(1, hits.length / Math.min(domains.length, 2)), vector),
     label: hits.length ? domainLabels[hits[0]] || hits[0] : undefined,
   };
 }
 
-function skillsMatch(profile, opp, vector) {
-  const skills = userSkillWeights(profile);
-  if (skills.length === 0) return { ratio: null };
+function skillsMatch(matcher, opp, vector) {
+  if (matcher.skills.length === 0) return { ratio: null };
   const tags = (opp.tags || []).map(norm).filter(Boolean);
   if (tags.length === 0) return { ratio: null };
   let weightedHits = 0;
   let firstHit;
   for (const tag of tags) {
     let bestWeight = 0;
-    for (const [skillName, weight] of skills) {
-      if (skillMatches(tag, skillName) && weight > bestWeight) {
-        bestWeight = weight;
-      }
+    for (const [skillName, weight, skillRe] of matcher.skills) {
+      if (weight <= bestWeight) continue;
+      const matched =
+        tag === skillName ||
+        containsWholeTerm(tag, skillName, skillRe) ||
+        (skillName.includes(tag) && matcher.tagRegex(tag).test(skillName));
+      if (matched) bestWeight = weight;
     }
     if (bestWeight > 0) {
       weightedHits += bestWeight;
@@ -201,49 +251,54 @@ function skillsMatch(profile, opp, vector) {
   };
 }
 
-function studyProgramMatch(profile, opp) {
-  const userLevel = norm(profile.level);
+function studyProgramMatch(matcher, opp) {
   const eligibleLevels = (opp.eligible_levels || []).map(norm).filter(Boolean);
-  if (userLevel && eligibleLevels.length > 0 && !eligibleLevels.includes(userLevel)) {
+  if (matcher.userLevel && eligibleLevels.length > 0 && !eligibleLevels.includes(matcher.userLevel)) {
     return { ratio: 0 };
   }
-  if (!norm(profile.major)) return { ratio: null };
+  if (!matcher.major) return { ratio: null };
   const majors = opp.eligible_majors || [];
   if (majors.length === 0 || opp.is_general) return { ratio: GENERAL_MAJOR_MATCH };
-  const matched = majors.some((m) => majorMatches(profile.major, m));
-  return { ratio: matched ? 1 : 0, label: matched ? profile.major : undefined };
+  const matched = majors.some((rawEligible) => {
+    const eligible = norm(rawEligible);
+    if (!eligible) return false;
+    if (matcher.major === eligible) return true;
+    if (containsWholeTerm(matcher.major, eligible) || containsWholeTerm(eligible, matcher.major, matcher.tagRegex(matcher.major))) {
+      return true;
+    }
+    return extractMajorWords(eligible).some((w) => matcher.majorWords.has(w));
+  });
+  return { ratio: matched ? 1 : 0, label: matched ? matcher.majorRaw : undefined };
 }
 
-function semesterMatch(profile, opp) {
-  const semester = Number(profile.semester);
-  if (!Number.isInteger(semester) || semester < 1) return { ratio: null };
+function semesterMatch(matcher, opp) {
+  if (matcher.semester === null) return { ratio: null };
   const min = opp.min_semester ?? null;
   const max = opp.max_semester ?? null;
   if (min === null && max === null) return { ratio: null };
-  const inRange = (min === null || semester >= min) && (max === null || semester <= max);
-  return { ratio: inRange ? 1 : 0, label: inRange ? `semester ${semester} kamu` : undefined };
+  const inRange = (min === null || matcher.semester >= min) && (max === null || matcher.semester <= max);
+  return { ratio: inRange ? 1 : 0, label: inRange ? `semester ${matcher.semester} kamu` : undefined };
 }
 
-function experienceMatch(profile, opp, vector) {
-  const kinds = new Set((profile.experiences || []).map((e) => norm(e?.kind)).filter(Boolean));
-  const hasExperience = kinds.size > 0 || Boolean(norm(profile.cv_summary));
-  if (!hasExperience) return { ratio: null };
+function experienceMatch(matcher, opp, vector) {
+  if (!matcher.hasExperience) return { ratio: null };
   const expected = (opp.experience_expected || []).map(norm).filter(Boolean);
   if (expected.length === 0) return { ratio: null };
-  const hits = expected.filter((k) => kinds.has(k));
+  const hits = expected.filter((k) => matcher.experienceKinds.has(k));
   return {
     ratio: blend(hits.length / expected.length, vector),
     label: hits.length ? EXPERIENCE_LABELS[hits[0]] || `pengalaman ${hits[0]}` : undefined,
   };
 }
 
-export function buildMatchVector(profile, opp, domainLabels = {}) {
+export function buildMatchVector(profile, opp, domainLabels = {}, { prepared = null } = {}) {
+  const matcher = prepared ?? prepareProfileMatcher(profile);
   const vector = scaleSimilarity(opp.similarity);
-  const interest = interestMatch(profile, opp, vector, domainLabels);
-  const skills = skillsMatch(profile, opp, vector);
-  const studyProgram = studyProgramMatch(profile, opp);
-  const semester = semesterMatch(profile, opp);
-  const experience = experienceMatch(profile, opp, vector);
+  const interest = interestMatch(matcher, opp, vector, domainLabels);
+  const skills = skillsMatch(matcher, opp, vector);
+  const studyProgram = studyProgramMatch(matcher, opp);
+  const semester = semesterMatch(matcher, opp);
+  const experience = experienceMatch(matcher, opp, vector);
   return {
     vector: {
       interest: interest.ratio,
@@ -269,20 +324,22 @@ export function activityBoost(opp, savedDomainCounts = {}) {
   return Math.min(MAX_ACTIVITY_BOOST, hits * 1.5);
 }
 
-export function preferenceBoost(profile, opp) {
-  const has = (list, value) => Boolean(value) && (list || []).map(norm).includes(norm(value));
-  const categoryPoints = has(profile.preferred_categories, opp.category) ? CATEGORY_PREFERENCE_BOOST : 0;
+export function preferenceBoost(profile, opp, { prepared = null } = {}) {
+  const matcher = prepared ?? prepareProfileMatcher(profile);
+  const has = (set, value) => Boolean(value) && set.has(norm(value));
+  const categoryPoints = has(matcher.preferredCategories, opp.category) ? CATEGORY_PREFERENCE_BOOST : 0;
   let otherPoints = 0;
-  if (has(profile.pref_work_systems, opp.work_system)) otherPoints += 1;
-  if (has(profile.pref_compensation, opp.compensation)) otherPoints += 1;
-  if (has(profile.pref_scope, opp.scope)) otherPoints += 1;
+  if (has(matcher.prefWorkSystems, opp.work_system)) otherPoints += 1;
+  if (has(matcher.prefCompensation, opp.compensation)) otherPoints += 1;
+  if (has(matcher.prefScope, opp.scope)) otherPoints += 1;
   const location = norm(opp.location);
-  if (location && (profile.pref_locations || []).some((l) => norm(l) && location.includes(norm(l)))) otherPoints += 1;
+  if (location && matcher.prefLocations.some((l) => location.includes(l))) otherPoints += 1;
   return categoryPoints + Math.min(MAX_OTHER_PREFERENCE_BOOST, otherPoints);
 }
 
-export function scoreOpportunity(profile, opp, { domainLabels = {}, savedDomainCounts = {} } = {}) {
-  const { vector, labels } = buildMatchVector(profile, opp, domainLabels);
+export function scoreOpportunity(profile, opp, { domainLabels = {}, savedDomainCounts = {}, prepared = null } = {}) {
+  const matcher = prepared ?? prepareProfileMatcher(profile);
+  const { vector, labels } = buildMatchVector(profile, opp, domainLabels, { prepared: matcher });
   const result = computeRelevance(vector, labels);
   if (!result.ok) {
     return {
@@ -294,8 +351,12 @@ export function scoreOpportunity(profile, opp, { domainLabels = {}, savedDomainC
     };
   }
   const activity = activityBoost(opp, savedDomainCounts);
-  const preference = preferenceBoost(profile, opp);
-  const scorePercent = Math.min(100, Number((result.value.scorePercent + activity + preference).toFixed(1)));
+  const preference = preferenceBoost(profile, opp, { prepared: matcher });
+  const scopePenalty = matcher.scopeNasionalOnly && norm(opp.scope) === "internasional" ? SCOPE_MISMATCH_PENALTY : 0;
+  const scorePercent = Math.max(
+    0,
+    Math.min(100, Number((result.value.scorePercent + activity + preference - scopePenalty).toFixed(1))),
+  );
   return {
     ...result.value,
     scorePercent,

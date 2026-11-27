@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   COMPENSATION_LABELS,
   DOMAIN_LABELS,
+  PROFILE_SCOPE_LABELS,
   WORK_SYSTEM_LABELS,
   compensationsForCategories,
   workSystemLabelsForCategories,
@@ -18,9 +19,9 @@ const DOMAIN_FILTER_OPTIONS = Object.fromEntries(Object.entries(DOMAIN_LABELS).f
 
 function Select({ name, label, value, options, anyLabel = "Semua" }) {
   return (
-    <label className="grid gap-1 text-xs font-medium text-muted">
+    <label className="grid min-w-0 gap-1 text-xs font-medium text-muted">
       {label}
-      <select name={name} defaultValue={value} className="field text-sm text-ink">
+      <select name={name} defaultValue={value} className="field min-w-0 text-sm text-ink">
         {anyLabel !== null && <option value="">{anyLabel}</option>}
         {Object.entries(options).map(([v, l]) => (
           <option key={v} value={v}>
@@ -34,9 +35,9 @@ function Select({ name, label, value, options, anyLabel = "Semua" }) {
 
 function Input({ name, label, value, ...props }) {
   return (
-    <label className="grid gap-1 text-xs font-medium text-muted">
+    <label className="grid min-w-0 gap-1 text-xs font-medium text-muted">
       {label}
-      <input name={name} defaultValue={value ?? ""} className="field text-sm text-ink" {...props} />
+      <input name={name} defaultValue={value ?? ""} className="field min-w-0 text-sm text-ink" {...props} />
     </label>
   );
 }
@@ -50,6 +51,7 @@ function ActiveChips({ state, workSystemLabels }) {
     state.level && ["level", `Jenjang ${state.level}`],
     state.semester && ["semester", `Semester ${state.semester}`, null],
     state.compensation && ["compensation", COMPENSATION_LABELS[state.compensation]],
+    state.scope && ["scope", `Cakupan ${PROFILE_SCOPE_LABELS[state.scope] || state.scope}`],
     state.deadline && ["deadline", `Tenggat ${DEADLINE_LABELS[state.deadline]}`],
     state.domain && ["domain", DOMAIN_LABELS[state.domain] || state.domain],
   ].filter(Boolean);
@@ -81,17 +83,19 @@ export default function ExploreFilters({ state, total }) {
   const compensationKeys = state.category ? compensationsForCategories(activeCategories) : Object.keys(COMPENSATION_LABELS);
   const compensationOptions = Object.fromEntries(compensationKeys.map((k) => [k, COMPENSATION_LABELS[k]]));
   const moreCount = [
+    state.location,
+    state.deadline,
     state.domain,
     state.semester,
     state.compensation,
     state.level,
     workSystemKeys.length > 0 ? state.workSystem : "",
   ].filter(Boolean).length;
-  const hasAny = moreCount > 0 || state.q || state.location || state.deadline || state.category;
+  const hasAny = moreCount > 0 || state.q || state.scope || state.category;
   const resetHref = `/explore${toExploreQuery({ mode: state.mode, page: 1 }, {})}`;
 
   return (
-    <div className="mb-5 grid gap-3 rounded-outer border border-line bg-raised p-4">
+    <div className="mb-5 grid min-w-0 gap-3 rounded-outer border border-line bg-raised p-3.5 sm:p-4">
       <ExploreFilterForm
         controls={
           <>
@@ -108,8 +112,8 @@ export default function ExploreFilters({ state, total }) {
       >
         <input type="hidden" name="mode" value={state.mode === "all" ? "all" : ""} />
         <input type="hidden" name="category" value={state.category} />
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] lg:items-end">
-          <label className="grid gap-1 text-xs font-medium text-muted">
+        <div className="grid gap-2.5 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))] lg:items-end lg:gap-3">
+          <label className="grid min-w-0 gap-1 text-xs font-medium text-muted">
             Cari
             <span className="relative block">
               <SearchIcon className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2" />
@@ -122,9 +126,8 @@ export default function ExploreFilters({ state, total }) {
               />
             </span>
           </label>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:contents">
-            <Input name="location" label="Lokasi" value={state.location} placeholder="mis. Bandung" />
-            <Select name="deadline" label="Tenggat" value={state.deadline} options={DEADLINE_LABELS} />
+          <div className="grid grid-cols-2 gap-2.5 lg:contents">
+            <Select name="scope" label="Cakupan" value={state.scope} options={PROFILE_SCOPE_LABELS} />
             <Select name="sort" label="Urutkan" value={state.sort} options={SORT_LABELS} anyLabel={null} />
           </div>
         </div>
@@ -139,7 +142,9 @@ export default function ExploreFilters({ state, total }) {
               </span>
             )}
           </summary>
-          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+            <Input name="location" label="Lokasi" value={state.location} placeholder="mis. Bandung" />
+            <Select name="deadline" label="Tenggat" value={state.deadline} options={DEADLINE_LABELS} />
             {workSystemKeys.length > 0 && (
               <Select name="workSystem" label="Sistem pelaksanaan" value={state.workSystem} options={workSystemOptions} />
             )}

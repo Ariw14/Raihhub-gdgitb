@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { COMPENSATION_LABELS, WORK_SYSTEM_LABELS } from "@/lib/constants.mjs";
+import { COMPENSATION_LABELS, SCOPE_LABELS, WORK_SYSTEM_LABELS } from "@/lib/constants.mjs";
 import { daysUntil } from "@/lib/domain/deadline.mjs";
 import CategoryBadge from "./CategoryBadge";
 import { CompareToggle } from "./Compare";
@@ -21,7 +21,7 @@ export function DeadlineText({ opp, today }) {
 }
 
 export function placeText(opp) {
-  return [opp.location, WORK_SYSTEM_LABELS[opp.work_system]].filter(Boolean).join(" · ") || null;
+  return [opp.location, SCOPE_LABELS[opp.scope], WORK_SYSTEM_LABELS[opp.work_system]].filter(Boolean).join(" · ") || null;
 }
 
 export function levelText(opp) {
@@ -56,17 +56,17 @@ export default function OpportunityCard({ opp, today, href, showScore = true, ac
   return (
     <article
       aria-current={active ? "true" : undefined}
-      className={`group relative flex flex-col gap-3 rounded-outer border bg-raised p-4 transition-colors has-[a[data-primary]:focus-visible]:outline-2 has-[a[data-primary]:focus-visible]:outline-focus sm:p-5 ${
+      className={`card-virtual group relative flex w-full min-w-0 flex-col gap-3 rounded-outer border bg-raised p-3.5 transition-colors has-[a[data-primary]:focus-visible]:outline-2 has-[a[data-primary]:focus-visible]:outline-focus sm:p-5 ${
         active ? "border-accent ring-1 ring-accent" : "border-line hover:border-line-strong"
       }`}
     >
-      <div className="flex items-start gap-4">
+      <div className="flex items-start gap-3 sm:gap-4">
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <CategoryBadge category={opp.category} />
             <StatusBadge status={opp.deadlineStatus} />
           </div>
-          <h3 className="text-base font-semibold leading-snug text-ink">
+          <h3 className="break-words text-[0.9375rem] font-semibold leading-snug text-ink sm:text-base">
             <Link
               href={href}
               scroll={scroll}
@@ -81,9 +81,9 @@ export default function OpportunityCard({ opp, today, href, showScore = true, ac
         {showScore && <ScoreFigure match={opp.match} />}
       </div>
 
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-muted">
+      <ul className="flex min-w-0 flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted sm:text-sm">
         {facts.map(({ Icon, node, key }) => (
-          <li key={key} className="flex min-w-0 items-center gap-1.5">
+          <li key={key} className="flex max-w-full min-w-0 items-center gap-1.5">
             <Icon width={15} height={15} className="shrink-0" />
             <span className="truncate">{node}</span>
           </li>
@@ -94,12 +94,16 @@ export default function OpportunityCard({ opp, today, href, showScore = true, ac
         <p className="line-clamp-2 text-sm text-muted">{opp.match.rationale}</p>
       )}
 
-      <div className="relative z-10 flex items-center gap-1.5 border-t border-line pt-3">
+      <div className="relative z-10 flex flex-wrap items-center gap-1.5 border-t border-line pt-3 sm:gap-2">
         <SaveButton opportunityId={opp.id} saved={opp.saved} />
         <CompareToggle id={opp.id} />
-        <Link href={href} scroll={scroll} className="btn btn-quiet ml-auto px-3 text-accent">
+        <Link
+          href={href}
+          scroll={scroll}
+          className="btn btn-quiet ml-auto min-h-9 px-2 text-xs text-accent sm:min-h-tap sm:px-3 sm:text-sm"
+        >
           Lihat detail
-          <ArrowRightIcon width={16} height={16} />
+          <ArrowRightIcon width={14} height={14} className="sm:size-4" />
         </Link>
       </div>
     </article>

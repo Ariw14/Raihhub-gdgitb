@@ -5,7 +5,7 @@ import LandingVideoShowcase from "./LandingVideoShowcase";
 
 export default function LandingSimulatorSection() {
   return (
-    <section id="simulasi" aria-labelledby="judul-simulasi" className="bg-surface">
+    <section id="simulasi" aria-labelledby="judul-simulasi" className="landing-stage-tint">
       <div className="mx-auto max-w-6xl px-gutter py-16 sm:py-24 lg:py-32">
         <div className="grid gap-4 lg:grid-cols-12 lg:items-end">
           <MotionReveal direction="left" className="lg:col-span-7">

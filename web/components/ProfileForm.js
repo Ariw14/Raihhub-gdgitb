@@ -7,7 +7,6 @@ import {
   COMPENSATION_LABELS,
   INTEREST_OPTIONS,
   LEVELS,
-  SCOPE_LABELS,
   compensationsForCategories,
   goalsForCategories,
   pruneProfileByCategories,
@@ -41,7 +40,7 @@ const STEPS = [
   {
     key: "preferences",
     title: "Preferensi",
-    note: "Lokasi, sistem pelaksanaan, kompensasi, dan cakupan yang cocok menambah hingga 3 poin.",
+    note: "Lokasi, sistem pelaksanaan, dan kompensasi yang cocok menambah hingga 3 poin.",
   },
 ];
 const STEP_BY_KEY = Object.fromEntries(STEPS.map((s) => [s.key, s]));
@@ -95,7 +94,7 @@ function emptyProfile(initial = {}) {
     pref_locations: initial.pref_locations || [],
     pref_work_systems: initial.pref_work_systems || [],
     pref_compensation: initial.pref_compensation || [],
-    pref_scope: initial.pref_scope || [],
+    pref_scope: ["nasional"],
   };
   return base.preferred_categories.length > 0 ? pruneProfileByCategories(base) : base;
 }
@@ -530,14 +529,6 @@ export default function ProfileForm({ initial, mode = "onboarding", hasCv = fals
             </p>
           </fieldset>
         )}
-        <Chips
-          legend="Cakupan"
-          options={toOptions(SCOPE_LABELS)}
-          value={profile.pref_scope}
-          onChange={set("pref_scope")}
-          error={activeFieldErrors.pref_scope}
-          required
-        />
       </FormSection>
 
       <p role="status" aria-live="polite" className={`min-h-5 text-sm text-err ${isEdit ? "lg:pl-[19.5rem]" : ""}`}>

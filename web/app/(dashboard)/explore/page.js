@@ -51,7 +51,7 @@ export default async function ExplorePage({ searchParams }) {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
         <div>
           <h1 className="text-title font-semibold">Jelajah peluang</h1>
           <p className="mt-1 text-sm text-muted">
@@ -60,7 +60,7 @@ export default async function ExplorePage({ searchParams }) {
               : "Semua peluang aktif, tanpa dibatasi skor relevansi."}
           </p>
         </div>
-        <nav aria-label="Mode" className="inline-flex rounded-inner bg-surface p-1 text-sm">
+        <nav aria-label="Mode" className="grid w-full grid-cols-2 rounded-inner bg-surface p-1 text-sm sm:inline-flex sm:w-auto">
           {[
             ["for-you", "Untuk Kamu"],
             ["all", "Semua peluang"],
@@ -70,7 +70,7 @@ export default async function ExplorePage({ searchParams }) {
               href={`/explore${toExploreQuery(state, { mode, page: 1 })}`}
               scroll={false}
               aria-current={state.mode === mode ? "page" : undefined}
-              className={`inline-flex min-h-9 items-center rounded-[calc(var(--radius-inner)-2px)] px-3 transition-colors ${
+              className={`inline-flex min-h-9 items-center justify-center rounded-[calc(var(--radius-inner)-2px)] px-3 transition-colors ${
                 state.mode === mode ? "bg-raised font-semibold text-ink shadow-sm shadow-ink/10" : "text-muted hover:text-ink"
               }`}
             >
@@ -81,8 +81,8 @@ export default async function ExplorePage({ searchParams }) {
         </nav>
       </div>
 
-      <nav aria-label="Kategori" className="-mx-gutter mb-4 overflow-x-auto px-gutter">
-        <ul className="flex min-w-max gap-1 border-b border-line">
+      <nav aria-label="Kategori" className="mb-4">
+        <ul className="grid grid-cols-4 border-b border-line sm:flex sm:min-w-max sm:gap-1">
           {TABS.map(([key, label, Icon]) => {
             const current = state.category === key;
             return (
@@ -91,15 +91,15 @@ export default async function ExplorePage({ searchParams }) {
                   href={`/explore${toExploreQuery(state, { category: key, page: 1 })}`}
                   scroll={false}
                   aria-current={current ? "page" : undefined}
-                  className={`relative inline-flex min-h-tap items-center gap-2 px-3 text-sm transition-colors ${
+                  className={`relative flex min-h-tap w-full items-center justify-center gap-1 px-1 text-xs transition-colors sm:w-auto sm:justify-start sm:gap-2 sm:px-3 sm:text-sm ${
                     current ? "font-semibold text-ink" : "text-muted hover:text-ink"
                   }`}
                 >
-                  <Icon width={16} height={16} />
-                  {label}
+                  <Icon width={14} height={14} className="shrink-0 sm:size-4" />
+                  <span className="truncate">{label}</span>
                   <span
                     aria-hidden="true"
-                    className={`absolute inset-x-2 -bottom-px h-0.5 origin-left bg-accent transition-transform duration-200 ${
+                    className={`absolute inset-x-1 -bottom-px h-0.5 origin-left bg-accent transition-transform duration-200 sm:inset-x-2 ${
                       current ? "scale-x-100" : "scale-x-0"
                     }`}
                   />
@@ -113,7 +113,7 @@ export default async function ExplorePage({ searchParams }) {
       <ExploreFilters key={currentQuery} state={state} total={total} />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <section aria-label="Daftar peluang" className={selected ? "hidden lg:block" : ""}>
+        <section aria-label="Daftar peluang" className={selected ? "hidden min-w-0 lg:block" : "min-w-0"}>
           {visible.length === 0 ? (
             <EmptyState
               Icon={SearchIcon}
@@ -126,7 +126,7 @@ export default async function ExplorePage({ searchParams }) {
               }
             />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid min-w-0 gap-3">
               {visible.map((o) => (
                 <OpportunityCard
                   key={o.id}
@@ -148,7 +148,7 @@ export default async function ExplorePage({ searchParams }) {
           )}
         </section>
 
-        <aside aria-label="Detail peluang" className={selected ? "" : "hidden lg:block"}>
+        <aside aria-label="Detail peluang" className={selected ? "min-w-0" : "hidden min-w-0 lg:block"}>
           <div className="lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:rounded-outer lg:border lg:border-line lg:bg-raised lg:p-6">
             {selected ? (
               <>

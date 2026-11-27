@@ -17,7 +17,7 @@ function Inner({ saved, removing, compact }) {
       aria-pressed={saved}
       aria-busy={pending}
       aria-label={compact ? (pending ? label : saved ? "Hapus dari tersimpan" : "Simpan peluang") : undefined}
-      className={`btn ${compact ? "btn-icon" : "px-3"} ${
+      className={`btn ${compact ? "btn-icon" : "min-h-9 px-2.5 text-xs sm:min-h-tap sm:px-3 sm:text-sm"} ${
         saved ? "border-accent/40 bg-accent-soft text-accent hover:border-accent" : "btn-secondary"
       }`}
     >

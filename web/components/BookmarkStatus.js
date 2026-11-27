@@ -24,8 +24,12 @@ export default function BookmarkStatus({ opportunityId, status }) {
   }
 
   return (
-    <div className="grid gap-1">
-      <div role="radiogroup" aria-label="Status lamaran" className="inline-flex rounded-inner bg-surface p-0.5">
+    <div className="grid min-w-0 flex-1 gap-1 sm:flex-none">
+      <div
+        role="radiogroup"
+        aria-label="Status lamaran"
+        className="grid w-full grid-cols-3 rounded-inner bg-surface p-0.5 sm:inline-flex sm:w-auto"
+      >
         {Object.entries(BOOKMARK_STATUS_LABELS).map(([key, label]) => {
           const Icon = ICONS[key];
           const on = optimistic === key;
@@ -36,12 +40,12 @@ export default function BookmarkStatus({ opportunityId, status }) {
               role="radio"
               aria-checked={on}
               onClick={() => choose(key)}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-[calc(var(--radius-inner)-2px)] px-2.5 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-9 min-w-0 items-center justify-center gap-1 rounded-[calc(var(--radius-inner)-2px)] px-1.5 text-[11px] font-medium transition-colors sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                 on ? "bg-raised text-ink shadow-sm shadow-ink/10" : "text-muted hover:text-ink"
               }`}
             >
-              <Icon width={14} height={14} />
-              {label}
+              <Icon width={13} height={13} className="hidden shrink-0 min-[420px]:inline sm:inline" />
+              <span className="truncate">{label}</span>
             </button>
           );
         })}

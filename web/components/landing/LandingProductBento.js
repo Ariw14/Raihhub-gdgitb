@@ -193,7 +193,7 @@ function BentoVideo({
 
 export default function LandingProductBento() {
   return (
-    <section id="keunggulan" aria-labelledby="judul-keunggulan" className="bg-surface">
+    <section id="keunggulan" aria-labelledby="judul-keunggulan" className="landing-bento-stage border-t border-line/70">
       <div className="mx-auto max-w-6xl px-gutter py-16 sm:py-24 lg:py-32">
         <div className="grid gap-6 lg:grid-cols-12 lg:items-end">
           <MotionReveal direction="left" className="lg:col-span-7">

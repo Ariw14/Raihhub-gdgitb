@@ -79,6 +79,14 @@ test("validatePreferencesProfile mewajibkan sistem pelaksanaan, jenis kompensasi
 
   const okCheck = validatePreferencesProfile(VALID_PREFERENCES);
   assert.equal(okCheck.valid, true);
+
+  const intlOnly = validatePreferencesProfile({
+    pref_work_systems: ["remote"],
+    pref_compensation: ["berbayar"],
+    pref_scope: ["internasional"],
+  });
+  assert.equal(intlOnly.valid, false);
+  assert.ok(intlOnly.fieldErrors.pref_scope);
 });
 
 test("validateBasicProfile menolak semester dan tahun masuk di luar rentang valid", () => {

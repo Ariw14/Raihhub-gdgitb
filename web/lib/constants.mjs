@@ -121,6 +121,7 @@ export function pruneProfileByCategories(profile) {
 }
 
 export const SCOPE_LABELS = Object.freeze({ nasional: "Nasional", internasional: "Internasional" });
+export const PROFILE_SCOPE_LABELS = Object.freeze({ nasional: "Nasional" });
 
 export const STATUS_LABELS = Object.freeze({
   active: "Dibuka",

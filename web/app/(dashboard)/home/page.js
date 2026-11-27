@@ -17,11 +17,11 @@ const cardHref = (o) => `/opportunities/${o.id}`;
 
 function Block({ title, href, linkLabel = "Lihat semua", children }) {
   return (
-    <section>
+    <section className="min-w-0">
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <h2 className="text-heading font-semibold">{title}</h2>
         {href && (
-          <Link href={href} className="inline-flex items-center gap-1 text-sm font-semibold text-accent hover:underline">
+          <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-accent hover:underline">
             {linkLabel} <ArrowRightIcon width={14} height={14} />
           </Link>
         )}
@@ -33,9 +33,9 @@ function Block({ title, href, linkLabel = "Lihat semua", children }) {
 
 function Stat({ label, value, href }) {
   return (
-    <Link href={href} className="group rounded-outer border border-line bg-raised p-4 transition-colors hover:border-line-strong">
-      <p className="tabular text-2xl font-semibold text-ink">{value}</p>
-      <p className="mt-0.5 text-sm text-muted group-hover:text-ink">{label}</p>
+    <Link href={href} className="group rounded-outer border border-line bg-raised p-3 transition-colors hover:border-line-strong sm:p-4">
+      <p className="tabular text-xl font-semibold text-ink sm:text-2xl">{value}</p>
+      <p className="mt-0.5 text-xs leading-snug text-muted group-hover:text-ink sm:text-sm">{label}</p>
     </Link>
   );
 }
@@ -58,7 +58,7 @@ function ClosingSoon({ items, today }) {
             <li key={item.id} className={`items-start justify-between gap-3 py-3 ${i >= 3 ? "hidden lg:flex" : "flex"}`}>
               <div className="min-w-0">
                 <CategoryBadge category={item.category} />
-                <Link href={cardHref(item)} className="mt-1.5 block text-sm font-semibold hover:text-accent">
+                <Link href={cardHref(item)} className="mt-1.5 block break-words text-sm font-semibold hover:text-accent">
                   {item.title}
                 </Link>
                 <p className="mt-0.5 text-xs">
@@ -119,9 +119,9 @@ export default async function HomePage({ searchParams }) {
             </p>
           )}
         </div>
-        <div className="mt-6 grid grid-cols-3 gap-3">
+        <div className="mt-5 grid grid-cols-3 gap-2.5 sm:mt-6 sm:gap-3">
           <Stat label="Peluang aktif" value={totalActive} href="/explore?mode=all" />
-          <Stat label={`Baru ${NEW_WINDOW_DAYS} hari terakhir`} value={newCount} href="/explore?mode=all&sort=newest" />
+          <Stat label={`Baru ${NEW_WINDOW_DAYS} hari`} value={newCount} href="/explore?mode=all&sort=newest" />
           <Stat label="Tutup ≤ 7 hari" value={closingAll.length} href={`/explore?mode=all&deadline=${CLOSING_SOON_DAYS}&sort=deadline`} />
         </div>
       </header>
@@ -134,30 +134,30 @@ export default async function HomePage({ searchParams }) {
           action={<Link href="/explore?mode=all" className="btn btn-secondary">Buka Jelajah</Link>}
         />
       ) : (
-        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-10">
-          <div className="lg:col-start-2 lg:row-start-1">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-8 lg:gap-x-10">
+          <div className="order-3 min-w-0 lg:order-none lg:col-start-2 lg:row-start-1">
             <ClosingSoon items={closingSoon} today={today} />
           </div>
-          <div className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
+          <div className="order-1 min-w-0 lg:order-none lg:col-start-1 lg:row-span-3 lg:row-start-1">
             <Block title="Untuk Kamu" href="/explore">
-              <div className="grid gap-3">
+              <div className="grid min-w-0 gap-3">
                 {forYou.map((o) => (
                   <OpportunityCard key={o.id} opp={o} today={today} href={cardHref(o)} />
                 ))}
               </div>
             </Block>
           </div>
-          <div className="lg:col-start-2 lg:row-start-2">
+          <div className="order-2 min-w-0 lg:order-none lg:col-start-2 lg:row-start-2">
             <ProfileCompletion profile={profile} />
           </div>
-          <div className="lg:col-start-2 lg:row-start-3">
+          <div className="order-4 min-w-0 lg:order-none lg:col-start-2 lg:row-start-3">
             <Block title="Baru ditambahkan" href="/explore?mode=all&sort=newest">
               {newest.length ? (
                 <ul className="divide-y divide-line rounded-outer border border-line bg-raised px-4">
                   {newest.map((o) => (
-                    <li key={o.id} className="py-3">
+                    <li key={o.id} className="min-w-0 py-3">
                       <CategoryBadge category={o.category} />
-                      <Link href={cardHref(o)} className="mt-1.5 block text-sm font-semibold hover:text-accent">
+                      <Link href={cardHref(o)} className="mt-1.5 block break-words text-sm font-semibold hover:text-accent">
                         {o.title}
                       </Link>
                       {o.organizer && <p className="truncate text-xs text-muted">{o.organizer}</p>}

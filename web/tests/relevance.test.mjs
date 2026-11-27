@@ -5,6 +5,7 @@ import {
   buildMatchVector,
   majorMatches,
   preferenceBoost,
+  prepareProfileMatcher,
   classifyRelevanceScore,
   computeRelevance,
   scaleSimilarity,
@@ -196,4 +197,18 @@ test("buildRationale memakai tata bahasa Indonesia natural untuk 3 alasan", () =
     res.value.rationale,
     "Direkomendasikan karena sesuai dengan keahlian Python, minat Data & AI, dan program studi Informatika.",
   );
+});
+
+test("prepareProfileMatcher identik dan menurunkan skor peluang internasional saat pref_scope nasional", () => {
+  const nasionalProfile = { ...student, pref_scope: ["nasional"], preferred_categories: ["beasiswa"] };
+  const prepared = prepareProfileMatcher(nasionalProfile);
+  const natOpp = { category: "beasiswa", domains: ["it"], tags: ["python"], scope: "nasional", similarity: null };
+  const intlOpp = { ...natOpp, scope: "internasional" };
+
+  const direct = scoreOpportunity(nasionalProfile, natOpp);
+  const cached = scoreOpportunity(nasionalProfile, natOpp, { prepared });
+  assert.equal(cached.scorePercent, direct.scorePercent);
+
+  const intl = scoreOpportunity(nasionalProfile, intlOpp, { prepared });
+  assert.ok(cached.scorePercent > intl.scorePercent);
 });
