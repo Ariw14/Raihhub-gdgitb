@@ -1,0 +1,26 @@
+# Pemicu jadwal scraper di Vercel (Vercel Hobby hanya mengizinkan cron harian).
+# Tiap 15 menit memanggil /cron/tick; scraper sendiri memutuskan jalan atau tidak
+# berdasarkan interval yang diatur admin (3/6/12/18/24 jam) di panel /admin/scraper.
+# Secrets repo: SCRAPER_URL (mis. https://raihhubscraper.vercel.app) dan CRON_SECRET.
+name: scraper-cron-tick
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Panggil /cron/tick
+        env:
+          SCRAPER_URL: ${{ secrets.SCRAPER_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SCRAPER_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "SCRAPER_URL / CRON_SECRET belum diset, lewati."
+            exit 0
+          fi
+          curl -fsS --max-time 150 -H "Authorization: Bearer $CRON_SECRET" "${SCRAPER_URL%/}/cron/tick"

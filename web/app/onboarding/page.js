@@ -4,11 +4,13 @@ import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { getProfile } from "@/lib/data";
 import { readWithSession } from "@/lib/session";
+import { redirectAdminAway } from "@/lib/admin-handoff";
 
 export const metadata = { title: "Personalisasi profil" };
 
 export default async function OnboardingPage() {
   const { session, data: profile } = await readWithSession("/onboarding", getProfile);
+  await redirectAdminAway(profile);
   if (profile?.onboarded_at) redirect("/home");
 
   const initial = profile || { full_name: session.user.user_metadata?.full_name || "" };

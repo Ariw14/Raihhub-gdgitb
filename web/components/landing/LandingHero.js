@@ -77,12 +77,14 @@ export default function LandingHero({ loggedIn }) {
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            <Link
-              href={loggedIn ? "/home" : "/login"}
-              className="btn btn-quiet hidden px-3.5 text-ink md:inline-flex"
-            >
-              {loggedIn ? "Dashboard" : "Masuk"}
-            </Link>
+            {!loggedIn && (
+              <Link
+                href="/login"
+                className="btn btn-quiet hidden px-3.5 text-ink md:inline-flex"
+              >
+                Masuk
+              </Link>
+            )}
             <Link
               href={loggedIn ? "/home" : "/register"}
               className="btn btn-primary min-h-9 px-3.5 text-xs sm:min-h-tap sm:px-4 sm:text-sm"

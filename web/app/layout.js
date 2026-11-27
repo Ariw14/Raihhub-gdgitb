@@ -1,5 +1,6 @@
 import { Host_Grotesk, Onest } from "next/font/google";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { PageViewTracker } from "@/components/PageViewTracker";
 import "./globals.css";
 
 const hostGrotesk = Host_Grotesk({
@@ -42,7 +43,7 @@ export default function RootLayout({ children }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: initializeTheme }} />
       </head>
-      <body>{children}</body>
+      <body><PageViewTracker />{children}</body>
     </html>
   );
 }

@@ -129,7 +129,15 @@ cd scraper
 npm install
 npm start
 ```
-Untuk menjalankan API CV dan profil saja, set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false`. Di production, satu proses scraper yang selalu aktif dapat memakai `CRON_SCHEDULE=0 */12 * * *` untuk scraping pukul 00.00 dan 12.00 WIB.
+Untuk menjalankan API CV dan profil saja, set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false`. Interval scraping (3/6/12/18/24 jam) diatur admin di `/admin/scraper`; proses scraper mengecek jadwal tiap 15 menit (`CRON_TICK`). Di Vercel, pemicunya `GET /cron/tick` dari `.github/workflows/scraper-cron.yml` (secrets `SCRAPER_URL` dan `CRON_SECRET`).
+
+### Panel admin scraper
+
+Panel tersedia di `/admin` pada project scraper. Untuk mengujinya, gunakan project Supabase Development terpisah, jalankan migrasi `001`–`010`, dan siapkan job `raihhub-scraper` di Supabase Development jika ingin menguji penyimpanan jadwal. Gunakan akun Supabase Auth dari project yang sama.
+
+Di environment scraper Development, isi `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` dan `SCRAPER_ADMIN_USER_IDS` (UUID akun admin, dipisahkan koma jika lebih dari satu). Untuk pengujian lokal, mulai dengan `RUN_ON_START=false SCRAPER_CRON_ENABLED=false npm start` dari folder `scraper`. Buka `http://localhost:5001/admin`. Tombol **Jalankan sekarang** menjalankan crawl dan dapat menulis peluang ke project Supabase tersebut.
+
+Panel mengubah jam harian job Supabase Cron dalam WIB. Statistik aktif harian, 7 hari, dan 30 hari menghitung akun unik yang membuka dashboard setelah migrasi dan web dengan pencatatan aktivitas tersedia. Pencatatan menyimpan satu baris per akun per hari WIB, tanpa menyimpan URL halaman atau perangkat.
 
 ### Panel admin scraper
 
@@ -197,3 +205,10 @@ npm run build   # Verifikasi kompilasi Next.js production build
 3. INDBeasiswa, *"Daftar Lengkap Beasiswa S1 2026–2027"*, diakses 10 November 2026.
 4. LinkedIn Help, *"Job recommendations based on your preferences and profile"* & *"Skills Match insight on jobs"*, diakses 10 November 2026.
 5. J. Ooge, S. Kato, and K. Verbert, *"Explaining Recommendations in E-Learning: Effects on Adolescents' Trust,"* Proc. 27th Int. Conf. on Intelligent User Interfaces (IUI '22), 2022, pp. 93–105, doi:10.1145/3490099.3511140.
+
+### Login, sesi, dan panel admin
+
+- **Tetap masuk 30 hari:** centang di halaman masuk (default aktif). Tanpa centang, sesi berakhir saat browser ditutup.
+- **Masuk dengan Google:** aktifkan provider Google di Supabase → Authentication → Providers, lalu tambahkan `APP_URL/auth/callback` (mis. `http://localhost:3000/auth/callback`) ke Redirect URLs.
+- **Admin:** akun dengan `profiles.role = 'admin'` selalu dialihkan ke panel `SCRAPER_ADMIN_URL/admin` dan tidak bisa membuka halaman RaihHub.
+- **Jadwal:** jalankan migrasi `012_admin_cron_sync.sql`; interval 3/6/12/18/24 jam di `/admin/scraper` langsung menyetel job Supabase Cron `raihhub-scraper` (job memanggil `POST /cron/tick`).

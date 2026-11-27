@@ -8,6 +8,8 @@ import { safeNext } from "./domain/safe-next.mjs";
 
 export const ACCESS_COOKIE = "rh_at";
 export const REFRESH_COOKIE = "rh_rt";
+/** Ada = user memilih "Tetap masuk 30 hari"; tidak ada = cookie sesi (hilang saat browser ditutup). */
+export const REMEMBER_COOKIE = "rh_keep";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
 const EXPIRY_SKEW_MS = 15_000;
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -39,17 +41,26 @@ const sessionCandidate = cache(async () => {
   return { accessToken, hasRefresh, userId };
 });
 
-/** Hanya boleh dipanggil dari Server Action / Route Handler (yang boleh menulis cookie). */
-export async function writeSession(session) {
+/**
+ * Hanya boleh dipanggil dari Server Action / Route Handler (yang boleh menulis cookie).
+ * `remember` undefined = pertahankan pilihan sebelumnya (dipakai saat refresh token).
+ */
+export async function writeSession(session, { remember } = {}) {
   const store = await cookies();
-  store.set(ACCESS_COOKIE, session.access_token, cookieOptions);
-  store.set(REFRESH_COOKIE, session.refresh_token, cookieOptions);
+  const keep = remember ?? Boolean(store.get(REMEMBER_COOKIE)?.value);
+  const { maxAge, ...sessionOnly } = cookieOptions;
+  const options = keep ? cookieOptions : sessionOnly;
+  store.set(ACCESS_COOKIE, session.access_token, options);
+  store.set(REFRESH_COOKIE, session.refresh_token, options);
+  if (keep) store.set(REMEMBER_COOKIE, "1", cookieOptions);
+  else store.delete(REMEMBER_COOKIE);
 }
 
 export async function clearSession() {
   const store = await cookies();
   store.delete(ACCESS_COOKIE);
   store.delete(REFRESH_COOKIE);
+  store.delete(REMEMBER_COOKIE);
 }
 
 /**

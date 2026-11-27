@@ -1,5 +1,6 @@
 "use server";
 
+import { createAdminHandoffUrl, isAdmin } from "@/lib/admin-handoff";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { authClient } from "@/lib/supabase";
@@ -70,7 +71,13 @@ export async function login(_prev, formData) {
   if (error || !data?.session) {
     return { error: mapSupabaseAuthError(error?.message, "login") };
   }
-  await writeSession(data.session);
+  await writeSession(data.session, { remember: formData.get("remember") === "on" });
+
+  // Admin → domain scraper lewat kode sekali pakai; selain admin tetap di web utama.
+  if (await isAdmin(data.user.id).catch(() => false)) {
+    redirect(await createAdminHandoffUrl(data.user.id));
+  }
+
   redirect(safeNext(String(formData.get("next") || "")));
 }
 
@@ -96,7 +103,7 @@ export async function register(_prev, formData) {
   if (!data.session) {
     return { notice: "Akun dibuat. Buka tautan konfirmasi di email kamu, lalu masuk." };
   }
-  await writeSession(data.session);
+  await writeSession(data.session, { remember: true });
   redirect("/onboarding");
 }
 
