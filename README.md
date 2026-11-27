@@ -129,7 +129,7 @@ cd scraper
 npm install
 npm start
 ```
-Untuk menjalankan API CV dan profil saja, set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false`. Di production, satu proses scraper yang selalu aktif dapat memakai `CRON_SCHEDULE=0 */12 * * *` untuk scraping pukul 00.00 dan 12.00 WIB.
+Untuk menjalankan API CV dan profil saja, set `RUN_ON_START=false` dan `SCRAPER_CRON_ENABLED=false`. Interval scraping (3/6/12/18/24 jam) diatur admin di `/admin/scraper`; proses scraper mengecek jadwal tiap 15 menit (`CRON_TICK`). Di Vercel, pemicunya `GET /cron/tick` dari `.github/workflows/scraper-cron.yml` (secrets `SCRAPER_URL` dan `CRON_SECRET`).
 
 ### Deploy scraper di Vercel
 

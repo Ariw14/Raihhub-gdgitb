@@ -1,5 +1,6 @@
 "use server";
 
+import { createAdminHandoffUrl, isAdmin } from "@/lib/admin-handoff";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { authClient } from "@/lib/supabase";
@@ -72,16 +73,9 @@ export async function login(_prev, formData) {
   }
   await writeSession(data.session);
 
-  const { data: profile } = await authClient()
-    .from("profiles")
-    .select("role")
-    .eq("id", data.user.id)
-    .maybeSingle()
-    .catch(() => ({ data: null }));
-
-  if (profile?.role === "admin") {
-    const scraperUrl = (process.env.SCRAPER_ADMIN_URL || process.env.SCRAPER_URL || "https://raihhubscraper.vercel.app").replace(/\/+$/, "");
-    redirect(`${scraperUrl}/admin/auth/callback?token=${encodeURIComponent(data.session.access_token)}`);
+  // Admin → domain scraper lewat kode sekali pakai; selain admin tetap di web utama.
+  if (await isAdmin(data.user.id).catch(() => false)) {
+    redirect(await createAdminHandoffUrl(data.user.id));
   }
 
   redirect(safeNext(String(formData.get("next") || "")));

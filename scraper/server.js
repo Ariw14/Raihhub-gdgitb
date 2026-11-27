@@ -28,7 +28,8 @@ import fs from "fs";
 import ora from "ora";
 import path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
-import adminRouter from "./lib/admin-router.js";
+import { createAdminRouter } from "./lib/admin-router.js";
+import { claimScheduledRun, markManualRun } from "./lib/schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -41,8 +42,9 @@ const VERCEL_CRAWL_BUDGET_MS = 85_000;
 const MAX_RESULTS = Number(process.env.MAX_RESULTS) || 300;
 const PAGES_PER_DOMAIN = Number(process.env.PAGES_PER_DOMAIN) || 12;
 const DELAY_MS = Number(process.env.DELAY_MS) || 1500;
-// Jadwal cron (default: setiap 12 jam, jam 00:00 & 12:00 WIB)
-const CRON_SCHEDULE = process.env.CRON_SCHEDULE || "0 */12 * * *";
+// Interval scrape diatur dari panel admin (scraper_settings). Node-cron lokal hanya "tick"
+// tiap 15 menit untuk mengecek apakah jadwal sudah jatuh tempo.
+const CRON_TICK = process.env.CRON_TICK || "*/15 * * * *";
 const AI_ENABLED = process.env.AI_EXTRACT !== "off";
 const UA =
   process.env.BOT_UA ||
@@ -524,8 +526,38 @@ async function requireUser(req, res) {
   return data.user;
 }
 
+// ─── Jadwal & scrape manual ──────────────────────────────────────────────────
+async function cronTick(source) {
+  if (!sb) return { ran: false, reason: "no_supabase" };
+  if (running) return { ran: false, reason: "running" };
+  const claim = await claimScheduledRun(sb);
+  if (!claim.run) {
+    if (claim.reason?.startsWith("settings") || claim.reason?.startsWith("claim")) {
+      console.error(`[Cron] Tick ${source} gagal membaca jadwal (sudah jalankan migrasi 010?): ${claim.reason}`);
+    }
+    return { ran: false, ...claim };
+  }
+  console.log(`[Cron] Tick ${source}: jadwal jatuh tempo, mulai siklus (berikutnya ${claim.next_run_at}).`);
+  const run = await runCycle();
+  return { ran: true, next_run_at: claim.next_run_at, run };
+}
+
+async function runScrapeNow() {
+  if (running) return { status: 409, body: { error: "Scraper masih berjalan" } };
+  if (AI_ENABLED && !process.env.GEMINI_API_KEY) {
+    return { status: 503, body: { error: "GEMINI_API_KEY belum dikonfigurasi." } };
+  }
+  await markManualRun(sb).catch((e) => console.error("[Admin] Gagal memperbarui jadwal:", e?.message));
+  if (!IS_VERCEL) {
+    void runCycle();
+    return { status: 202, body: { message: "Scraper dimulai di latar belakang. Muat ulang halaman untuk melihat riwayat." } };
+  }
+  const run = await runCycle();
+  return { status: run?.status === "failed" ? 500 : 200, body: run || {} };
+}
+
 // ─── Admin dashboard ──────────────────────────────────────────────────────────
-app.use("/admin", adminRouter);
+app.use("/admin", createAdminRouter({ runScrapeNow, isRunning: () => running }));
 
 app.use(express.json({ limit: "64kb" }));
 app.use((req, res, next) => {
@@ -567,7 +599,7 @@ app.get("/", (req, res) => {
             ...live.stats,
           }
         : null,
-    schedule: IS_VERCEL ? "external" : CRON_SCHEDULE,
+    schedule: IS_VERCEL ? "external tick → scraper_settings" : `tick ${CRON_TICK} → scraper_settings`,
   });
 });
 
@@ -667,6 +699,24 @@ app.get("/results/raw", (req, res) => {
   res.json(category ? lastResults.filter((r) => r.category === category) : lastResults);
 });
 
+// Pemicu jadwal eksternal (Vercel Cron / GitHub Actions / cron-job.org), idealnya tiap 15–60 menit.
+// Auth: header `Authorization: Bearer $CRON_SECRET` (format Vercel Cron) atau `X-Scraper-Secret`.
+function hasValidCronSecret(req) {
+  const expected = process.env.CRON_SECRET;
+  const provided = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!expected || !provided) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+app.all("/cron/tick", async (req, res) => {
+  if (!["GET", "POST"].includes(req.method)) return res.sendStatus(405);
+  if (!hasValidCronSecret(req) && !hasValidAdminSecret(req)) return res.status(401).json({ error: "Akses ditolak" });
+  const result = await cronTick("external");
+  res.status(result.run?.status === "failed" ? 500 : 200).json(result);
+});
+
 app.post("/run", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   if (running) return res.status(IS_VERCEL ? 409 : 200).json({ message: "Masih berjalan" });
@@ -693,12 +743,13 @@ function startServer() {
     console.log(`Server: http://localhost:${PORT}`);
     if (!process.env.GEMINI_API_KEY)
       console.log("[Config] GEMINI_API_KEY belum diisi di raihhub/.env.local: ekstraksi AI akan gagal.");
-    console.log(`[Cron] Jadwal "${CRON_SCHEDULE}" (Asia/Jakarta), model ${MODEL.join(" → ")}`);
+    console.log(`[Cron] Tick "${CRON_TICK}" → interval dari panel admin, model ${MODEL.join(" → ")}`);
 
     if (!sb) return;
-    if (process.env.RUN_ON_START !== "false") void runCycle();
+    // Saat start hanya jalan bila jadwal memang jatuh tempo (bukan scrape tiap restart).
+    if (process.env.RUN_ON_START !== "false") void cronTick("start");
     if (process.env.SCRAPER_CRON_ENABLED !== "false") {
-      cron.schedule(CRON_SCHEDULE, runCycle, { timezone: "Asia/Jakarta" });
+      cron.schedule(CRON_TICK, () => void cronTick("local"), { timezone: "Asia/Jakarta" });
     }
   });
 

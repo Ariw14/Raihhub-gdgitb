@@ -1,6 +1,12 @@
 // Admin HTML renderer – menghasilkan halaman admin sebagai string HTML
 // Dipakai oleh semua route admin di server.js
 
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+/** Escape untuk teks & nilai atribut HTML. Wajib untuk semua data dari database. */
+export function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ESCAPES[c]);
+}
+
 export const CSS = `
   :root { --bg:#0f172a; --surface:#1e293b; --border:#334155; --accent:#6366f1;
           --accent2:#22d3ee; --text:#e2e8f0; --muted:#94a3b8; --ok:#22c55e;
@@ -49,6 +55,17 @@ export const CSS = `
   .radio-group label{cursor:pointer;padding:.4rem .9rem;border-radius:9999px;border:1px solid var(--border);font-size:.8rem;transition:.15s}
   .radio-group input[type=radio]{display:none}
   .radio-group input[type=radio]:checked+label{background:var(--accent);border-color:var(--accent);color:#fff}
+  .num{text-align:right;font-variant-numeric:tabular-nums} .small{font-size:.75rem}
+  .toolbar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem}
+  .pager{display:flex;gap:.75rem;align-items:center;margin-top:1rem}
+  .btn-sm{font-size:.75rem;padding:.25rem .5rem}
+  .btn[aria-current]{background:var(--accent);color:#fff}
+  .kv th{width:40%;text-transform:none;letter-spacing:0;font-size:.8rem}
+  .kv-row{display:flex;justify-content:space-between;gap:1rem;padding:.35rem 0}
+  .list{padding-left:1.1rem;display:grid;gap:.25rem;font-size:.85rem}
+  .bar{height:.5rem;border-radius:9999px;background:var(--border);overflow:hidden}
+  .bar span{display:block;height:100%;background:var(--accent2);transform-origin:left}
+  :focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
   #toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--surface);border:1px solid var(--border);padding:.75rem 1.25rem;border-radius:.75rem;font-size:.875rem;display:none;z-index:999}
 `;
 
@@ -73,7 +90,7 @@ export function layout(title, page, content, adminName = "Admin") {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${title} · RaihHub Admin</title>
+  <title>${esc(title)} · RaihHub Admin</title>
   <style>${CSS}</style>
 </head>
 <body>
@@ -81,7 +98,7 @@ export function layout(title, page, content, adminName = "Admin") {
   <nav>
     <div class="logo">🛡️ RaihHub Admin</div>
     ${navLinks}
-    <div style="font-size:.75rem;color:var(--muted);padding:.5rem .75rem">${adminName}</div>
+    <div style="font-size:.75rem;color:var(--muted);padding:.5rem .75rem">${esc(adminName)}</div>
     <a href="/admin/signout" class="btn signout">🚪 Keluar</a>
   </nav>
   <main>
@@ -108,7 +125,7 @@ async function api(url,opts={}){
 </html>`;
 }
 
-export function loginLayout(error = null) {
+export function loginLayout(error = null, mainUrl = "/") {
   return `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -129,7 +146,7 @@ export function loginLayout(error = null) {
     <div class="login-logo">🛡️ RaihHub Admin</div>
     <p style="font-size:0.875rem; color:var(--muted); margin-bottom:1.5rem">Pusat Kendali Scraper & Analitik Web</p>
     
-    ${error ? `<div class="alert alert-danger" style="margin-bottom:1.25rem">${error}</div>` : ""}
+    ${error ? `<div class="alert alert-danger" role="alert" style="margin-bottom:1.25rem">${esc(error)}</div>` : ""}
 
     <form method="POST" action="/admin/login">
       <div class="form-group">
@@ -146,7 +163,7 @@ export function loginLayout(error = null) {
     </form>
 
     <div style="margin-top:1.5rem; text-align:center; font-size:0.8rem; color:var(--muted); border-top:1px solid var(--border); padding-top:1rem">
-      Bukan admin? <a href="https://raihhub-gdgitb.vercel.app">Kembali ke Web RaihHub</a>
+      Bukan admin? <a href="${esc(mainUrl)}">Kembali ke Web RaihHub</a> · <a href="${esc(mainUrl)}/login">Masuk lewat web utama</a>
     </div>
   </div>
 </body>
