@@ -21,8 +21,8 @@ export default function LandingClosing({ loggedIn }) {
         />
         <div aria-hidden="true" className="absolute inset-0 bg-chapter-bg/70" />
 
-        <div className="relative mx-auto max-w-6xl px-gutter py-24 sm:py-32 lg:py-40">
-          <MotionReveal className="max-w-2xl">
+        <div className="relative mx-auto max-w-6xl px-gutter py-16 sm:py-24 lg:py-36">
+          <MotionReveal direction="left" className="max-w-2xl">
             <h2
               id="judul-cta"
               className="font-display max-w-[14ch] text-display font-bold text-chapter-ink"
@@ -77,12 +77,14 @@ export default function LandingClosing({ loggedIn }) {
             </nav>
           </div>
 
-          <p
-            aria-hidden="true"
-            className="font-display mt-14 select-none text-[clamp(3.25rem,11vw,9rem)] font-bold leading-[0.86] tracking-[-0.04em] text-ink/10"
-          >
-            RaihHub
-          </p>
+          <MotionReveal direction="up" delay={0.08}>
+            <p
+              aria-hidden="true"
+              className="font-display mt-14 select-none text-[clamp(3.25rem,11vw,9rem)] font-bold leading-[0.86] tracking-[-0.04em] text-ink/10"
+            >
+              RaihHub
+            </p>
+          </MotionReveal>
         </div>
       </footer>
     </>

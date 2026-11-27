@@ -17,8 +17,8 @@ export default async function LandingPage() {
         <LandingHero loggedIn={loggedIn} />
         <main>
           <LandingManifesto />
-          <LandingPillars />
           <LandingSimulatorSection />
+          <LandingPillars />
           <LandingProductBento />
           <LandingClosing loggedIn={loggedIn} />
         </main>

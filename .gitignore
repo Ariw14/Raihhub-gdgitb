@@ -1,6 +1,10 @@
 .env
 .env.*
 !.env.example
+credentials.json
+token.json
+*.pem
+*.key
 
 node_modules/
 .next/

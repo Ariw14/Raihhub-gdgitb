@@ -3,54 +3,42 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { AnimatePresence, m, useScroll, useTransform } from "motion/react";
-import CategoryBadge from "@/components/CategoryBadge";
+import { AnimatePresence, m } from "motion/react";
 import { ArrowRightIcon } from "@/components/Icons";
 import ThemeToggle from "@/components/ThemeToggle";
 import Wordmark from "@/components/Wordmark";
 import { LANDING_MEDIA } from "@/lib/landing-media.mjs";
-import { EASE_OUT, EASE_SHUTTER, SPRING_SNAPPY } from "./LandingMotion";
+import { EASE_OUT } from "./LandingMotion";
 
-const HERO_PILLARS = [
-  {
-    key: "magang",
-    label: "Magang",
-    headline: "Pengalaman industri selaras jurusan",
-    chips: ["Remote", "Hybrid", "Berbayar"],
-    media: LANDING_MEDIA.hero,
-    objectPosition: "object-[46%_28%]",
-    dotClass: "bg-cat-magang-dot",
-  },
-  {
-    key: "beasiswa",
-    label: "Beasiswa",
-    headline: "Dukungan studi penuh dan sebagian",
-    chips: ["S1–S3", "Pendanaan penuh", "Nasional"],
-    media: LANDING_MEDIA.beasiswa,
-    objectPosition: "object-[50%_22%]",
-    dotClass: "bg-cat-beasiswa-dot",
-  },
-  {
-    key: "lomba",
-    label: "Kompetisi",
-    headline: "Ajang karya dan prestasi nasional",
-    chips: ["Online", "Hybrid", "Berhadiah"],
-    media: LANDING_MEDIA.lomba,
-    objectPosition: "object-[50%_24%]",
-    dotClass: "bg-cat-lomba-dot",
-  },
+const NAV_LINKS = [
+  { href: "#simulasi", label: "Simulasi" },
+  { href: "#peluang", label: "Peluang" },
+  { href: "#keunggulan", label: "Cara kerja" },
 ];
 
-export default function LandingHero({ loggedIn }) {
-  const [activeKey, setActiveKey] = useState("magang");
-  const [scrolled, setScrolled] = useState(false);
-  const stageRef = useRef(null);
+function MenuIcon({ open }) {
+  return (
+    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+      {open ? (
+        <>
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </>
+      ) : (
+        <>
+          <path d="M4 8h16" />
+          <path d="M4 16h16" />
+        </>
+      )}
+    </svg>
+  );
+}
 
-  const { scrollYProgress } = useScroll({
-    target: stageRef,
-    offset: ["start start", "end start"],
-  });
-  const imageY = useTransform(scrollYProgress, [0, 1], [0, 24]);
+export default function LandingHero({ loggedIn }) {
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [heroInView, setHeroInView] = useState(true);
+  const heroRef = useRef(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 16);
@@ -59,55 +47,127 @@ export default function LandingHero({ loggedIn }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const active = HERO_PILLARS.find((item) => item.key === activeKey) ?? HERO_PILLARS[0];
+  useEffect(() => {
+    const node = heroRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => setHeroInView(Boolean(entries[0]?.isIntersecting)),
+      { threshold: 0 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <>
       <header
-        className={`sticky top-0 z-40 transition-colors duration-200 ${scrolled ? "bg-raised" : "bg-transparent"
-          }`}
+        className={`sticky top-0 z-40 transition-colors duration-200 ${
+          scrolled || menuOpen ? "bg-raised" : "bg-transparent"
+        }`}
       >
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-gutter">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-gutter">
           <Wordmark current />
+
           <nav aria-label="Navigasi utama" className="hidden items-center gap-7 text-sm font-medium text-muted md:flex">
-            <a href="#peluang" className="transition-colors hover:text-ink">
-              Peluang
-            </a>
-            <a href="#simulasi" className="transition-colors hover:text-ink">
-              Simulasi
-            </a>
-            <a href="#keunggulan" className="transition-colors hover:text-ink">
-              Cara kerja
-            </a>
+            {NAV_LINKS.map((item) => (
+              <a key={item.href} href={item.href} className="transition-colors hover:text-ink">
+                {item.label}
+              </a>
+            ))}
           </nav>
-          <div className="flex items-center gap-2">
-            <Link href={loggedIn ? "/home" : "/login"} className="btn btn-quiet px-3.5 text-ink">
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <Link
+              href={loggedIn ? "/home" : "/login"}
+              className="btn btn-quiet hidden px-3.5 text-ink md:inline-flex"
+            >
               {loggedIn ? "Dashboard" : "Masuk"}
             </Link>
-            {!loggedIn && (
-              <Link href="/register" className="btn btn-primary hidden px-4 sm:inline-flex">
-                Mulai gratis
-              </Link>
-            )}
+            <Link
+              href={loggedIn ? "/home" : "/register"}
+              className="btn btn-primary min-h-9 px-3.5 text-xs sm:min-h-tap sm:px-4 sm:text-sm"
+            >
+              {loggedIn ? "Dashboard" : "Mulai gratis"}
+            </Link>
             <ThemeToggle />
+            <button
+              type="button"
+              aria-label={menuOpen ? "Tutup menu" : "Buka menu"}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((v) => !v)}
+              className="btn btn-quiet btn-icon text-ink md:hidden"
+            >
+              <MenuIcon open={menuOpen} />
+            </button>
           </div>
         </div>
+
+        <AnimatePresence>
+          {menuOpen && (
+            <m.nav
+              aria-label="Navigasi mobile"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25, ease: EASE_OUT }}
+              className="border-t border-line bg-raised px-gutter pb-5 pt-3 md:hidden"
+            >
+              <div className="grid gap-1">
+                {NAV_LINKS.map((item) => (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex min-h-11 items-center rounded-inner px-3 text-base font-medium text-ink transition-colors hover:bg-surface"
+                  >
+                    {item.label}
+                  </a>
+                ))}
+                <Link
+                  href="/explore?mode=all"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex min-h-11 items-center rounded-inner px-3 text-base font-medium text-ink transition-colors hover:bg-surface"
+                >
+                  Jelajahi peluang
+                </Link>
+                {!loggedIn && (
+                  <Link
+                    href="/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex min-h-11 items-center rounded-inner px-3 text-base font-medium text-muted transition-colors hover:bg-surface hover:text-ink"
+                  >
+                    Masuk ke akun
+                  </Link>
+                )}
+              </div>
+            </m.nav>
+          )}
+        </AnimatePresence>
       </header>
 
-      <section ref={stageRef} aria-labelledby="judul-utama" className="relative">
-        <div className="mx-auto max-w-6xl px-gutter pb-20 pt-10 sm:pb-28 sm:pt-16 lg:pb-32 lg:pt-20">
-          <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
+      <section ref={heroRef} aria-labelledby="judul-utama" className="hero-stage-mask relative">
+        <div
+          aria-hidden="true"
+          className={`hero-aura-stage pointer-events-none inset-0 z-0 overflow-hidden ${
+            heroInView ? "" : "is-offscreen"
+          }`}
+        >
+          <div className="hero-soft-aura absolute inset-0" />
+        </div>
+
+        <div className="relative z-10 mx-auto max-w-6xl px-gutter pb-16 pt-8 sm:pb-24 sm:pt-14 lg:pb-28 lg:pt-20">
+          <div className="grid items-center gap-9 sm:gap-12 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-7">
               <h1
                 id="judul-utama"
-                className="font-display max-w-[14ch] text-display font-bold text-brand"
+                className="font-display max-w-[13ch] text-[2.45rem] font-bold leading-[1.02] tracking-[-0.036em] text-brand sm:text-display"
               >
                 <span className="block overflow-hidden pb-1">
                   <m.span
                     className="block"
                     initial={{ y: "100%", opacity: 0 }}
                     animate={{ y: "0%", opacity: 1 }}
-                    transition={{ duration: 0.56, ease: EASE_OUT }}
+                    transition={{ duration: 0.9, ease: EASE_OUT }}
                   >
                     Raih peluang kuliah
                   </m.span>
@@ -117,7 +177,7 @@ export default function LandingHero({ loggedIn }) {
                     className="block"
                     initial={{ y: "100%", opacity: 0 }}
                     animate={{ y: "0%", opacity: 1 }}
-                    transition={{ duration: 0.56, delay: 0.08, ease: EASE_OUT }}
+                    transition={{ duration: 0.9, delay: 0.14, ease: EASE_OUT }}
                   >
                     yang paling pas.
                   </m.span>
@@ -125,140 +185,47 @@ export default function LandingHero({ loggedIn }) {
               </h1>
 
               <m.p
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.48, delay: 0.14, ease: EASE_OUT }}
-                className="mt-6 max-w-[40ch] text-base text-muted sm:text-lg"
+                transition={{ duration: 0.85, delay: 0.26, ease: EASE_OUT }}
+                className="mt-4 max-w-[38ch] text-[0.9375rem] leading-relaxed text-muted sm:mt-6 sm:text-lg"
               >
-                Beasiswa, magang, dan kompetisi, terkurasi otomatis sesuai arah kuliahmu.
+                Beasiswa, magang, dan kompetisi, terkurasi otomatis sesuai jurusan, minat, dan arah kuliahmu.
               </m.p>
 
               <m.div
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.44, delay: 0.2, ease: EASE_OUT }}
-                className="mt-8 flex flex-wrap items-center gap-3"
+                transition={{ duration: 0.8, delay: 0.38, ease: EASE_OUT }}
+                className="mt-7 grid grid-cols-2 gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:gap-3"
               >
-                <Link href={loggedIn ? "/home" : "/register"} className="btn btn-primary min-h-12 px-6 text-base">
+                <Link href={loggedIn ? "/home" : "/register"} className="btn btn-primary min-h-12 px-4 text-sm sm:px-6 sm:text-base">
                   {loggedIn ? "Buka dashboard" : "Mulai gratis"}
-                  <ArrowRightIcon width={17} height={17} />
+                  <ArrowRightIcon width={16} height={16} />
                 </Link>
-                <Link href="/explore?mode=all" className="btn btn-secondary min-h-12 bg-raised px-6 text-base">
+                <Link href="/explore?mode=all" className="btn btn-secondary min-h-12 bg-raised px-4 text-sm sm:px-6 sm:text-base">
                   Jelajahi peluang
                 </Link>
-              </m.div>
-
-              <m.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.44, delay: 0.26, ease: EASE_OUT }}
-                className="mt-10"
-              >
-                <div
-                  role="tablist"
-                  aria-label="Pilih jalur peluang"
-                  className="inline-flex flex-wrap gap-1 rounded-outer bg-surface p-1.5"
-                >
-                  {HERO_PILLARS.map((item) => {
-                    const selected = item.key === active.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        onClick={() => setActiveKey(item.key)}
-                        className={`relative inline-flex min-h-tap items-center gap-2 rounded-inner px-4 text-sm font-semibold transition-colors ${
-                          selected ? "text-ink" : "text-muted hover:text-ink"
-                        }`}
-                      >
-                        {selected && (
-                          <m.span
-                            layoutId="hero-pillar-active"
-                            transition={SPRING_SNAPPY}
-                            className="absolute inset-0 rounded-inner bg-raised"
-                          />
-                        )}
-                        <span className={`relative z-10 h-2 w-2 rounded-full ${item.dotClass}`} aria-hidden="true" />
-                        <span className="relative z-10">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
               </m.div>
             </div>
 
             <div className="lg:col-span-5">
               <m.div
-                initial={{ clipPath: "inset(0 0 100% 0)", opacity: 0.4 }}
-                animate={{ clipPath: "inset(0 0 0% 0)", opacity: 1 }}
-                transition={{ duration: 0.85, delay: 0.1, ease: EASE_SHUTTER }}
-                className="relative"
+                initial={{ opacity: 0, y: 20, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.95, delay: 0.16, ease: EASE_OUT }}
+                className="rounded-outer bg-surface/80 p-1.5 sm:p-2"
               >
-                <div className="relative aspect-[4/4.4] w-full overflow-hidden rounded-outer bg-surface sm:aspect-[4/3.6] lg:aspect-[4/4.7]">
-                  <m.div style={{ y: imageY }} className="absolute -inset-y-4 inset-x-0">
-                    <AnimatePresence mode="popLayout" initial={false}>
-                      <m.div
-                        key={active.key}
-                        initial={{ opacity: 0, scale: 1.06 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.5, ease: EASE_OUT }}
-                        className="absolute inset-0"
-                      >
-                        <Image
-                          src={active.media.src}
-                          alt={active.media.alt}
-                          width={active.media.width}
-                          height={active.media.height}
-                          priority
-                          sizes="(max-width: 1024px) 100vw, 42vw"
-                          className={`h-full w-full object-cover ${active.objectPosition}`}
-                        />
-                      </m.div>
-                    </AnimatePresence>
-                  </m.div>
-                </div>
-
-                <div
-                  data-ui="hero-pathway-card"
-                  className="relative z-10 mx-3 -mt-14 rounded-outer border border-line bg-raised p-4 sm:mx-4 sm:p-5"
-                >
-                  <AnimatePresence mode="wait" initial={false}>
-                    <m.div
-                      key={active.key}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.22, ease: EASE_OUT }}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <CategoryBadge category={active.key} />
-                        <Link
-                          href={`/explore?mode=all&category=${active.key}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
-                        >
-                          Lihat jalur
-                          <ArrowRightIcon width={13} height={13} />
-                        </Link>
-                      </div>
-
-                      <p className="font-display mt-2.5 text-base font-bold text-ink">
-                        {active.headline}
-                      </p>
-
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {active.chips.map((chip) => (
-                          <span
-                            key={chip}
-                            className="rounded-full bg-surface px-2.5 py-1 text-xs font-medium text-muted"
-                          >
-                            {chip}
-                          </span>
-                        ))}
-                      </div>
-                    </m.div>
-                  </AnimatePresence>
+                <div className="relative aspect-[16/11] w-full overflow-hidden rounded-inner bg-surface sm:aspect-[4/3.4] lg:aspect-[4/4.5]">
+                  <Image
+                    src={LANDING_MEDIA.hero.src}
+                    alt={LANDING_MEDIA.hero.alt}
+                    width={LANDING_MEDIA.hero.width}
+                    height={LANDING_MEDIA.hero.height}
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 42vw"
+                    className="h-full w-full object-cover object-[46%_28%]"
+                  />
                 </div>
               </m.div>
             </div>
