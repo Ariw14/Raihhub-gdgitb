@@ -95,7 +95,9 @@ export default async function ExplorePage({ searchParams }) {
                     current ? "font-semibold text-ink" : "text-muted hover:text-ink"
                   }`}
                 >
-                  <Icon width={14} height={14} className="shrink-0 sm:size-4" />
+                  <LinkPending className="inline-flex shrink-0 text-accent" spinnerClassName="size-3.5 sm:size-4">
+                    <Icon width={14} height={14} className="shrink-0 sm:size-4" />
+                  </LinkPending>
                   <span className="truncate">{label}</span>
                   <span
                     aria-hidden="true"

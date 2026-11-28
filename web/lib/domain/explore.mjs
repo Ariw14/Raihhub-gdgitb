@@ -10,7 +10,6 @@ export const LEVELS = EDUCATION_LEVELS;
 export const SORTS = ["relevance", "deadline", "newest"];
 export const WORK_SYSTEMS = ["remote", "onsite", "hybrid"];
 export const COMPENSATIONS = ["berbayar", "tidak_berbayar", "pendanaan_penuh", "pendanaan_sebagian", "hadiah"];
-export const SCOPES = ["nasional"];
 export const DEADLINE_WINDOWS = { "7": 7, "30": 30, "90": 90 };
 
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
@@ -34,7 +33,6 @@ export function parseExploreState(searchParams = {}) {
     location: get("location").slice(0, 60),
     workSystem: pick(get("workSystem"), WORK_SYSTEMS, ""),
     compensation: pick(get("compensation"), COMPENSATIONS, ""),
-    scope: pick(get("scope"), SCOPES, ""),
     deadline: Object.hasOwn(DEADLINE_WINDOWS, get("deadline")) ? get("deadline") : "",
     sort: pick(get("sort"), SORTS, mode === "all" ? "newest" : "relevance"),
     page: Number.isInteger(page) && page >= 1 ? Math.min(page, 40) : 1,
@@ -49,7 +47,7 @@ export function toExploreQuery(state, overrides = {}) {
   }
   const defaults = parseExploreState({ mode: next.mode });
   const params = new URLSearchParams();
-  for (const key of ["mode", "q", "category", "domain", "semester", "location", "workSystem", "compensation", "scope", "deadline", "level", "sort", "page"]) {
+  for (const key of ["mode", "q", "category", "domain", "semester", "location", "workSystem", "compensation", "deadline", "level", "sort", "page"]) {
     const value = next[key];
     if (value === null || value === undefined || value === "") continue;
     if (key === "mode" && value === "for-you") continue;
@@ -86,7 +84,6 @@ export function filterOpportunities(list, state, today) {
     if (state.location && !norm(o.location).includes(norm(state.location))) return false;
     if (state.workSystem && o.work_system !== state.workSystem) return false;
     if (state.compensation && o.compensation !== state.compensation) return false;
-    if (state.scope && o.scope !== state.scope) return false;
     if (state.deadline) {
       const days = daysUntil(o.deadline, today);
       if (days === null || days < 0 || days > DEADLINE_WINDOWS[state.deadline]) return false;
