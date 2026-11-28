@@ -1,22 +1,35 @@
 import Link from "next/link";
 
 /**
- * Mark "Ascending Match Bars": tiga bilah bertingkat = bar faktor relevansi; bilah tertinggi
- * berujung panah (meraih). Flat, tanpa gradien/bayangan; warna dari token sehingga ikut tema.
+ * Mark "Cakram Tangga": medali (lingkaran) dibelah satu tangga yang naik ke kanan atas —
+ * perjalanan naik terukir di dalam pencapaiannya. Dua belahan flat, warna dari token sehingga ikut tema.
+ * Di ≤ 32 px dipakai gambar khusus ukuran kecil (3 anak tangga lebih besar, celah lebih lebar).
+ * Sumber geometri: brand kit "Cakram Tangga" (viewBox 256).
  */
+const MARK_PATHS = {
+  regular: {
+    stairs: "M70 223.81L70 180L114 180L114 136L158 136L158 92L202 92L202 48L206.38 48A112 112 0 0 1 70 223.81Z",
+    summit: "M49.62 208L54 208L54 164L98 164L98 120L142 120L142 76L186 76L186 32.19A112 112 0 0 0 49.62 208Z",
+  },
+  small: {
+    stairs: "M44.82 203L107 203L107 139L171 139L171 75L226.67 75A112 112 0 0 1 44.82 203Z",
+    summit: "M29.33 181L85 181L85 117L149 117L149 53L211.18 53A112 112 0 0 0 29.33 181Z",
+  },
+};
+
 export function LogoMark({ size = 24, className = "", inverted = false }) {
+  const paths = size <= 32 ? MARK_PATHS.small : MARK_PATHS.regular;
   return (
     <svg
-      viewBox="0 0 32 32"
+      viewBox="0 0 256 256"
       width={size}
       height={size}
       aria-hidden="true"
       focusable="false"
       className={`shrink-0 ${className}`}
     >
-      <rect x="3" y="18" width="7" height="11" rx="2" className={inverted ? "fill-chapter-ink" : "fill-brand"} />
-      <rect x="12.5" y="12" width="7" height="17" rx="2" className={inverted ? "fill-chapter-ink" : "fill-brand"} />
-      <path d="M22 29a2 2 0 0 1-2-2V9.8L25.5 3 31 9.8V27a2 2 0 0 1-2 2Z" className={inverted ? "fill-[#818cf8]" : "fill-accent"} />
+      <path d={paths.stairs} className={inverted ? "fill-[#818cf8]" : "fill-accent"} />
+      <path d={paths.summit} className={inverted ? "fill-[#c7d2fe]" : "fill-logo-summit"} />
     </svg>
   );
 }

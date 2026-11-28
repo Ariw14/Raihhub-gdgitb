@@ -69,25 +69,25 @@ export default function LandingVideoShowcase() {
       <div className="relative aspect-video w-full overflow-hidden rounded-inner bg-page">
         <video
           ref={videoRef}
-          src={nearView ? "/videos/raihhub-demo.webm" : undefined}
+          src={nearView ? "/videos/raihhub-demo.webm?v=2" : undefined}
           muted
           loop
           playsInline
           preload={nearView ? "metadata" : "none"}
-          poster="/images/landing/raihhub-demo-poster.jpg"
+          poster="/images/landing/raihhub-demo-poster.jpg?v=2"
           onCanPlay={(e) => {
             if (!paused && !reduceMotion && inViewRef.current && !document.hidden) {
               e.currentTarget.play().catch(() => {});
             }
           }}
           aria-label="Cuplikan penggunaan RaihHub"
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover [transform:translateZ(0)]"
         />
 
         <button
           type="button"
           onClick={() => setPaused((v) => !v)}
-          className="absolute bottom-3 right-3 z-10 inline-flex min-h-9 items-center rounded-full border border-line bg-raised/90 px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-raised"
+          className="absolute bottom-2.5 right-2.5 z-10 inline-flex min-h-9 items-center rounded-full border border-line bg-raised/90 px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-raised sm:bottom-3 sm:right-3"
         >
           {paused ? "Putar video" : "Jeda"}
         </button>
