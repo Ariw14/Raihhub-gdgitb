@@ -40,9 +40,9 @@ const ICON_PATHS = {
 export const icon = (name) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ""}</svg>`;
 
-const LOGO = `<svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
-  <rect class="mark-bar" x="3" y="18" width="7" height="11" rx="2"/><rect class="mark-bar" x="12.5" y="12" width="7" height="17" rx="2"/>
-  <path class="mark-arrow" d="M22 29a2 2 0 0 1-2-2V9.8L25.5 3 31 9.8V27a2 2 0 0 1-2 2Z"/></svg>`;
+const LOGO = `<svg viewBox="0 0 256 256" width="24" height="24" aria-hidden="true">
+  <path class="mark-stairs" d="M44.82 203L107 203L107 139L171 139L171 75L226.67 75A112 112 0 0 1 44.82 203Z"/>
+  <path class="mark-summit" d="M29.33 181L85 181L85 117L149 117L149 53L211.18 53A112 112 0 0 0 29.33 181Z"/></svg>`;
 
 const NAV_GROUPS = [
   {
@@ -92,7 +92,7 @@ function head(title) {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex">
   <title>${esc(title)} · RaihHub Admin</title>
-  <link rel="icon" href="/admin/assets/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/admin/assets/icon.svg?v=${ASSET_VER}" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap">
