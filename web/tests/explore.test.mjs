@@ -99,14 +99,8 @@ test("v2: filter jenjang aditif — kosong berarti terbuka untuk semua jenjang",
   assert.equal(toExploreQuery(state), "?level=S1");
 });
 
-test("filter scope hanya menerima nasional dan menyaring daftar dengan tepat", () => {
-  const scoped = [
-    { id: "nat", scope: "nasional", deadline: null },
-    { id: "intl", scope: "internasional", deadline: null },
-  ];
-  const state = parseExploreState({ scope: "nasional" });
-  assert.equal(state.scope, "nasional");
-  assert.equal(parseExploreState({ scope: "internasional" }).scope, "");
-  assert.deepEqual(filterOpportunities(scoped, state, TODAY).map((o) => o.id), ["nat"]);
-  assert.equal(toExploreQuery(state), "?scope=nasional");
+test("parameter cakupan dari URL lama diabaikan", () => {
+  const state = parseExploreState({ scope: "nasional", category: "magang" });
+  assert.equal(Object.hasOwn(state, "scope"), false);
+  assert.equal(toExploreQuery(state, { scope: "nasional" }), "?category=magang");
 });

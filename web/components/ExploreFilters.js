@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   COMPENSATION_LABELS,
   DOMAIN_LABELS,
-  PROFILE_SCOPE_LABELS,
   WORK_SYSTEM_LABELS,
   compensationsForCategories,
   workSystemLabelsForCategories,
@@ -51,7 +50,6 @@ function ActiveChips({ state, workSystemLabels }) {
     state.level && ["level", `Jenjang ${state.level}`],
     state.semester && ["semester", `Semester ${state.semester}`, null],
     state.compensation && ["compensation", COMPENSATION_LABELS[state.compensation]],
-    state.scope && ["scope", `Cakupan ${PROFILE_SCOPE_LABELS[state.scope] || state.scope}`],
     state.deadline && ["deadline", `Tenggat ${DEADLINE_LABELS[state.deadline]}`],
     state.domain && ["domain", DOMAIN_LABELS[state.domain] || state.domain],
   ].filter(Boolean);
@@ -91,7 +89,7 @@ export default function ExploreFilters({ state, total }) {
     state.level,
     workSystemKeys.length > 0 ? state.workSystem : "",
   ].filter(Boolean).length;
-  const hasAny = moreCount > 0 || state.q || state.scope || state.category;
+  const hasAny = moreCount > 0 || state.q || state.category;
   const resetHref = `/explore${toExploreQuery({ mode: state.mode, page: 1 }, {})}`;
 
   return (
@@ -112,7 +110,7 @@ export default function ExploreFilters({ state, total }) {
       >
         <input type="hidden" name="mode" value={state.mode === "all" ? "all" : ""} />
         <input type="hidden" name="category" value={state.category} />
-        <div className="grid gap-2.5 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))] lg:items-end lg:gap-3">
+        <div className="grid gap-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] sm:items-end sm:gap-3">
           <label className="grid min-w-0 gap-1 text-xs font-medium text-muted">
             Cari
             <span className="relative block">
@@ -126,10 +124,7 @@ export default function ExploreFilters({ state, total }) {
               />
             </span>
           </label>
-          <div className="grid grid-cols-2 gap-2.5 lg:contents">
-            <Select name="scope" label="Cakupan" value={state.scope} options={PROFILE_SCOPE_LABELS} />
-            <Select name="sort" label="Urutkan" value={state.sort} options={SORT_LABELS} anyLabel={null} />
-          </div>
+          <Select name="sort" label="Urutkan" value={state.sort} options={SORT_LABELS} anyLabel={null} />
         </div>
 
         <details className="group" open={moreCount > 0}>
